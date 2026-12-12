@@ -47,7 +47,7 @@ pnpm add @archwayai/cms-core @archwayai/docs-ui @archwayai/mdx-blocks
 Run the agent-first content CLI or MCP `stdio` server directly against any MDX content repository:
 
 ```bash
-npx -y @archwayai/cms-mcp --help
+npx -y -p @archwayai/cms-mcp archway-cms --help
 ```
 
 Configure in any MCP-compatible client (read-only by default; mutations are draft-only and require explicit two-key confirmation):
@@ -57,7 +57,7 @@ Configure in any MCP-compatible client (read-only by default; mutations are draf
   "mcpServers": {
     "archway-cms": {
       "command": "npx",
-      "args": ["-y", "-p", "@archwayai/cms-mcp", "archway-cms-mcp", "--root", "/path/to/your-site"]
+      "args": ["-y", "-p", "@archwayai/cms-mcp", "archway-cms", "mcp", "--content-root", "/path/to/your-site/content"]
     }
   }
 }
