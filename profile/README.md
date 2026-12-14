@@ -25,9 +25,11 @@ Every public Archway package is published under the `@archwayai` scope on **`reg
 | [`@archwayai/host-kit`](https://www.npmjs.com/package/@archwayai/host-kit) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Shared install, OAuth, webhook replay/signature verification, token custody, tenancy, and privacy lifecycle router for Shopify and Archway Commerce apps. |
 | [`@archwayai/workflow-kit`](https://www.npmjs.com/package/@archwayai/workflow-kit) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Dual-runtime durable workflows (`PostgresWorkflowRunner` on Postgres 18 `SKIP LOCKED` + `TemporalWorkflowPort` config seam) with IDs-only payload guards and safe side-effect recovery. |
 | [`@archwayai/sender-port`](https://www.npmjs.com/package/@archwayai/sender-port) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Zero-dependency mail delivery port, unified HMAC-SHA256 suppressions (surviving PII erasure), RFC 8058 one-click unsubscribe, deliverability circuit breaker, and Resend/SES feedback parsers. |
-| [`@archwayai/connections-spec`](https://www.npmjs.com/package/@archwayai/connections-spec) | `0.1.0` | *(public repo publishing soon)* | Canonical event schema, identity resolution contracts, and privacy/erasure envelopes. |
-| [`@archwayai/connections-sdk`](https://www.npmjs.com/package/@archwayai/connections-sdk) | `0.1.0` | *(public repo publishing soon)* | Server & edge SDK for emitting, batching, and validating typed Growth OS events. |
-| [`@archwayai/connections-destinations`](https://www.npmjs.com/package/@archwayai/connections-destinations) | `0.1.0` | *(public repo publishing soon)* | Modular destination adapters and action contracts for outbound event routing. |
+| [`@archwayai/connections-spec`](https://www.npmjs.com/package/@archwayai/connections-spec) | `0.2.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Canonical `archway.event.v1` envelope (61 events across 9 families), consent gate, clock-skew reconciliation, poison-ID guards, and JSON Schema. |
+| [`@archwayai/connections-sdk`](https://www.npmjs.com/package/@archwayai/connections-sdk) | `0.2.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Destination adapter contract, declarative Action Kit, subscription filter AST, credential sources, read-only SQL validator, and contract-test harness. |
+| [`@archwayai/connections-destinations`](https://www.npmjs.com/package/@archwayai/connections-destinations) | `0.2.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | First-party destination adapters for Meta CAPI, GA4, Google Ads, Klaviyo, ClickHouse, Slack, PostHog, HubSpot, and signed HTTP Webhooks. |
+| [`@archwayai/connections-node`](https://www.npmjs.com/package/@archwayai/connections-node) | `0.1.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Server-side Node.js / Fetch SDK with batching, retries, consent-first helpers, Segment-compatible ergonomics, and HMAC webhook verification. |
+| [`@archwayai/connections-mcp`](https://www.npmjs.com/package/@archwayai/connections-mcp) | `0.1.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | 18-tool MCP JSON-RPC 2.0 `stdio` server (`io.github.Archway-AI/connections-mcp`) and `archway-connections` CLI with offline filter/SQL validation and Decision Card write gates. |
 
 ---
 
@@ -52,10 +54,13 @@ const result = await ledger.govern(
     action: 'refund.create',
     target: 'order:123',
     subject: 'order:123',
-    input: { orderId: '123', amountMinor: 2500, currency: 'USD' },
+    amountCents: 2500,
+    currency: 'USD',
+    input: { orderId: '123', amountCents: 2500, currency: 'USD' },
     risk: 'high',
   },
   async (warrant) => executeRefund('123', 2500, { idempotencyKey: warrant.actionId }),
+  { waitForApprovalMs: 300_000 },
 );
 ```
 
