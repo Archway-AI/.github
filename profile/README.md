@@ -2,7 +2,7 @@
 
 **Open-source, Apache-2.0, agent-first Growth OS.**
 
-Modular building blocks for modern commerce, content, telemetry, event routing, and human-in-the-loop agent workflows — designed so teams can adopt a single wedge alongside their existing stack or compose the full platform.
+Modular building blocks for modern commerce, content, telemetry, event routing, durable workflows, and human-in-the-loop agent governance — designed so teams can adopt a single wedge alongside their existing stack or compose the full platform.
 
 ---
 
@@ -12,20 +12,57 @@ Every public Archway package is published under the `@archwayai` scope on **`reg
 
 | Package | Version | Repository | What It Does |
 |---|---|---|---|
-| [`@archwayai/ui`](https://www.npmjs.com/package/@archwayai/ui) | `0.2.0` | [`archway-ui`](https://github.com/Archway-AI/archway-ui) | Design tokens, composable Radix/React 19 AppShell, CSP-hashed pre-paint persistence, and agent-first HITL primitives (`DecisionCard`, fail-closed `EvidenceThumb`, `ExecutiveAwarenessList`). |
+| [`@archwayai/action-ledger`](https://www.npmjs.com/package/@archwayai/action-ledger) | `0.1.1` | [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | 5-line hook-in governance SDK (`ledger.govern`), Vercel AI SDK `governedTool`, stateless MCP server, and `action-ledger` CLI for human-approved agent actions and offline-verifiable receipts. |
+| [`@archwayai/action-ledger-core`](https://www.npmjs.com/package/@archwayai/action-ledger-core) | `0.1.1` | [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | Pure TypeScript RFC 8785 canonical digests, policy floors, signed single-use execution warrants, and offline-verifiable hash-chained receipts. |
+| [`@archwayai/action-ledger-server`](https://www.npmjs.com/package/@archwayai/action-ledger-server) | `0.1.1` | [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | Hono HTTP governance server, Better Auth org/agent identity, Postgres RLS + append-only receipt ledger, and Slack Model D approval courier. |
+| [`@archwayai/ui`](https://www.npmjs.com/package/@archwayai/ui) | `0.2.1` | [`archway-ui`](https://github.com/Archway-AI/archway-ui) | Design tokens, composable Radix/React 19 AppShell, CSP-hashed pre-paint persistence, and agent-first HITL primitives (`DecisionCard`, `ImpactPreview`, fail-closed `EvidenceThumb`, `ExecutiveAwarenessList`). |
 | [`@archwayai/cms-core`](https://www.npmjs.com/package/@archwayai/cms-core) | `1.1.0` | [`archway-content`](https://github.com/Archway-AI/archway-content) | Design-free Git-native MDX content engine: pluggable content types, Velite schema builder, lint & publish gates, GEO/AEO extractors, `/llms.txt` builders, static search, and optional runtime Blob projection. |
 | [`@archwayai/docs-ui`](https://www.npmjs.com/package/@archwayai/docs-ui) | `1.0.1` | [`archway-content`](https://github.com/Archway-AI/archway-content) | Scoped React 19 / Next 16 UI system for docs, help centers, changelogs, and blogs with 8 built-in WCAG-verified themes, `defineDsTheme()`, and `DsDataTable`. |
 | [`@archwayai/mdx-blocks`](https://www.npmjs.com/package/@archwayai/mdx-blocks) | `1.0.0` | [`archway-content`](https://github.com/Archway-AI/archway-content) | Lossless, UI-free MDX ↔ structured block (`VBlock[]`) bridge with byte-exact `rawMdx` preservation and `validateMdx()`. |
-| [`@archwayai/cms-mcp`](https://www.npmjs.com/package/@archwayai/cms-mcp) | `1.0.0` | [`archway-content`](https://github.com/Archway-AI/archway-content) | Zero-dependency MCP JSON-RPC 2.0 `stdio` server (`archway-cms-mcp`) and CLI (`archway-cms`) with 9 read-only tools, 2 resources, and 2 draft-only write tools gated behind two-key Decision Cards. |
-| [`@archwayai/cmp`](https://www.npmjs.com/package/@archwayai/cmp) | `1.0.0` | *(public repo publishing soon)* | Consent management runtime with explicit consent state transitions and regional policy hooks. |
-| [`@archwayai/pixel`](https://www.npmjs.com/package/@archwayai/pixel) | `3.0.0` | *(public repo publishing soon)* | Privacy-first browser/web event pixel wired to consent state and first-party ingestion. |
-| [`@archwayai/connections-spec`](https://www.npmjs.com/package/@archwayai/connections-spec) | `0.1.0` | *(public repo publishing soon)* | Canonical event schema, identity resolution contracts, and privacy/erasure envelopes. |
-| [`@archwayai/connections-sdk`](https://www.npmjs.com/package/@archwayai/connections-sdk) | `0.1.0` | *(public repo publishing soon)* | Server & edge SDK for emitting, batching, and validating typed Growth OS events. |
-| [`@archwayai/connections-destinations`](https://www.npmjs.com/package/@archwayai/connections-destinations) | `0.1.0` | *(public repo publishing soon)* | Modular destination adapters and action contracts for outbound event routing. |
+| [`@archwayai/cms-mcp`](https://www.npmjs.com/package/@archwayai/cms-mcp) | `1.0.1` | [`archway-content`](https://github.com/Archway-AI/archway-content) | Zero-dependency MCP JSON-RPC 2.0 `stdio` server (`archway-cms-mcp`, listed on the Official MCP Registry as `io.github.Archway-AI/cms-mcp`) and CLI (`archway-cms`) with 9 read-only tools, 2 resources, and 2 draft-only write tools gated behind two-key Decision Cards. |
+| [`@archwayai/pixel`](https://www.npmjs.com/package/@archwayai/pixel) | `3.1.0` | [`archway-pixel`](https://github.com/Archway-AI/archway-pixel) | First-party browser analytics (`archway.event.v1`) with Shopify Customer Events, Hydrogen, React, 2-way GA4/GTM, opt-in plugin bus (`/plugins`), and in-app/inbox runtime (`/in-app`). |
+| [`@archwayai/cmp`](https://www.npmjs.com/package/@archwayai/cmp) | `1.0.0` | [`archway-pixel`](https://github.com/Archway-AI/archway-pixel) | Shopify Customer Privacy API consent management runtime with region rules, Global Privacy Control, Google Consent Mode v2, IAB TCF v2.4 readiness, and headless banner. |
+| [`@archwayai/host-kit`](https://www.npmjs.com/package/@archwayai/host-kit) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Shared install, OAuth, webhook replay/signature verification, token custody, tenancy, and privacy lifecycle router for Shopify and Archway Commerce apps. |
+| [`@archwayai/workflow-kit`](https://www.npmjs.com/package/@archwayai/workflow-kit) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Dual-runtime durable workflows (`PostgresWorkflowRunner` on Postgres 18 `SKIP LOCKED` + `TemporalWorkflowPort` config seam) with IDs-only payload guards and safe side-effect recovery. |
+| [`@archwayai/sender-port`](https://www.npmjs.com/package/@archwayai/sender-port) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Zero-dependency mail delivery port, unified HMAC-SHA256 suppressions (surviving PII erasure), RFC 8058 one-click unsubscribe, deliverability circuit breaker, and Resend/SES feedback parsers. |
+| [`@archwayai/connections-spec`](https://www.npmjs.com/package/@archwayai/connections-spec) | `0.2.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Canonical `archway.event.v1` envelope (61 events across 9 families), consent gate, clock-skew reconciliation, poison-ID guards, and JSON Schema. |
+| [`@archwayai/connections-sdk`](https://www.npmjs.com/package/@archwayai/connections-sdk) | `0.2.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Destination adapter contract, declarative Action Kit, subscription filter AST, credential sources, read-only SQL validator, and contract-test harness. |
+| [`@archwayai/connections-destinations`](https://www.npmjs.com/package/@archwayai/connections-destinations) | `0.2.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | First-party destination adapters for Meta CAPI, GA4, Google Ads, Klaviyo, ClickHouse, Slack, PostHog, HubSpot, and signed HTTP Webhooks. |
+| [`@archwayai/connections-node`](https://www.npmjs.com/package/@archwayai/connections-node) | `0.1.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Server-side Node.js / Fetch SDK with batching, retries, consent-first helpers, Segment-compatible ergonomics, and HMAC webhook verification. |
+| [`@archwayai/connections-mcp`](https://www.npmjs.com/package/@archwayai/connections-mcp) | `0.1.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | 18-tool MCP JSON-RPC 2.0 `stdio` server (`io.github.Archway-AI/connections-mcp`) and `archway-connections` CLI with offline filter/SQL validation and Decision Card write gates. |
 
 ---
 
 ## Quickstarts
+
+### Hook-In Agent Governance & Receipts
+
+```bash
+pnpm add @archwayai/action-ledger
+```
+
+```ts
+import { createActionLedger } from '@archwayai/action-ledger';
+
+const ledger = createActionLedger({
+  url: process.env.ACTION_LEDGER_URL!,
+  apiKey: process.env.ACTION_LEDGER_API_KEY!,
+});
+
+const result = await ledger.govern(
+  {
+    action: 'refund.create',
+    target: 'order:123',
+    subject: 'order:123',
+    amountCents: 2500,
+    currency: 'USD',
+    input: { orderId: '123', amountCents: 2500, currency: 'USD' },
+    risk: 'high',
+  },
+  async (warrant) => executeRefund('123', 2500, { idempotencyKey: warrant.actionId }),
+  { waitForApprovalMs: 300_000 },
+);
+```
 
 ### Design System & Human-in-the-Loop UI
 
@@ -34,7 +71,7 @@ pnpm add @archwayai/ui
 ```
 
 ```tsx
-import { DecisionCard, EvidenceThumb } from '@archwayai/ui/decision';
+import { DecisionCard, EvidenceThumb, ImpactPreview } from '@archwayai/ui/decision';
 import '@archwayai/ui/styles.css';
 ```
 
@@ -50,7 +87,7 @@ Run the agent-first content CLI or MCP `stdio` server directly against any MDX c
 npx -y -p @archwayai/cms-mcp archway-cms --help
 ```
 
-Configure in any MCP-compatible client (read-only by default; mutations are draft-only and require explicit two-key confirmation):
+Configure in any MCP-compatible client (listed on the Official MCP Registry as `io.github.Archway-AI/cms-mcp`; read-only by default, with draft-only mutations gated behind two-key confirmation):
 
 ```json
 {
@@ -68,8 +105,8 @@ Configure in any MCP-compatible client (read-only by default; mutations are draf
 ## Architecture Principles
 
 1. **Apache-2.0 clean-room open source** — Every public module is independently installable, zero-lock-in, and verified against automated clean-room hygiene checks in CI.
-2. **Agent-first, human-governed** — Agents draft, inspect, and prepare work through typed MCP servers and CLIs; consequential actions flow through concise **Decision Cards** with fail-closed gates, explicit approvals, decline-reason feedback loops, and auditable receipts.
-3. **Adopt one wedge at a time** — Drop `@archwayai/ui` into an existing React app, `@archwayai/cms-core` + `@archwayai/docs-ui` into a Next.js site, or `@archwayai/pixel` + `@archwayai/connections-*` alongside Shopify or any web stack.
+2. **Agent-first, human-governed** — Agents draft, inspect, and prepare work through typed MCP servers and CLIs; consequential actions flow through concise **Decision Cards** with fail-closed gates, explicit approvals, decline-reason feedback loops, and offline-verifiable hash-chained receipts.
+3. **Adopt one wedge at a time** — Drop `@archwayai/action-ledger` into any agent runtime, `@archwayai/ui` into an existing React app, `@archwayai/cms-core` + `@archwayai/docs-ui` into a Next.js site, or `@archwayai/pixel` + `@archwayai/host-kit` alongside Shopify or any commerce stack.
 
 ---
 
