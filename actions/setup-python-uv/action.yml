@@ -1,0 +1,111 @@
+name: Setup Python and uv
+description: Install a pinned Python version and uv with lockfile-aware caching and optional frozen sync.
+
+inputs:
+  python-version:
+    description: Python version to install (e.g. '3.11.13').
+    required: false
+    default: '3.11.13'
+  uv-version:
+    description: Optional uv version to pin (e.g. '0.8.11'). Leave empty for setup-uv default.
+    required: false
+    default: ''
+  enable-cache:
+    description: Enable astral-sh/setup-uv cache ('true', 'false', or 'auto').
+    required: false
+    default: 'true'
+  cache-dependency-glob:
+    description: Glob pattern relative to working-directory controlling the uv cache key.
+    required: false
+    default: '**/uv.lock'
+  working-directory:
+    description: Project working directory for uv setup and optional sync.
+    required: false
+    default: '.'
+  sync:
+    description: Whether to run `uv sync` after setup ('true' or 'false').
+    required: false
+    default: 'false'
+  sync-frozen:
+    description: Pass `--frozen` to `uv sync` ('true' or 'false').
+    required: false
+    default: 'true'
+  sync-all-extras:
+    description: Pass `--all-extras` to `uv sync` ('true' or 'false').
+    required: false
+    default: 'false'
+  sync-extra:
+    description: Optional comma-separated list of extras to pass via `--extra <name>` to `uv sync`.
+    required: false
+    default: ''
+  sync-no-editable:
+    description: Pass `--no-editable` to `uv sync` ('true' or 'false').
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Validate setup-python-uv inputs
+      if: >-
+        ${{
+          (inputs.enable-cache != 'true' && inputs.enable-cache != 'false' && inputs.enable-cache != 'auto') ||
+          (inputs.sync != 'true' && inputs.sync != 'false') ||
+          (inputs.sync-frozen != 'true' && inputs.sync-frozen != 'false') ||
+          (inputs.sync-all-extras != 'true' && inputs.sync-all-extras != 'false') ||
+          (inputs.sync-no-editable != 'true' && inputs.sync-no-editable != 'false')
+        }}
+      shell: bash
+      run: |
+        echo "::error::Invalid boolean/mode input to setup-python-uv"
+        exit 1
+
+    - name: Setup Python
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Setup uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: ${{ inputs.uv-version }}
+        enable-cache: ${{ inputs.enable-cache }}
+        cache-dependency-glob: ${{ inputs.cache-dependency-glob }}
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Sync uv environment
+      if: ${{ inputs.sync == 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SYNC_FROZEN: ${{ inputs.sync-frozen }}
+        SYNC_ALL_EXTRAS: ${{ inputs.sync-all-extras }}
+        SYNC_EXTRA: ${{ inputs.sync-extra }}
+        SYNC_NO_EDITABLE: ${{ inputs.sync-no-editable }}
+      run: |
+        set -euo pipefail
+        args=(sync)
+        if [ "$SYNC_FROZEN" = "true" ]; then
+          args+=(--frozen)
+        fi
+        if [ "$SYNC_ALL_EXTRAS" = "true" ]; then
+          args+=(--all-extras)
+        fi
+        if [ "$SYNC_NO_EDITABLE" = "true" ]; then
+          args+=(--no-editable)
+        fi
+        if [ -n "$SYNC_EXTRA" ]; then
+          IFS=',' read -r -a extras <<< "$SYNC_EXTRA"
+          for raw in "${extras[@]}"; do
+            extra="$(printf '%s' "$raw" | tr -d '[:space:]')"
+            if [ -z "$extra" ]; then
+              continue
+            fi
+            if [[ ! "$extra" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Invalid extra name in inputs.sync-extra: $extra"
+              exit 1
+            fi
+            args+=(--extra "$extra")
+          done
+        fi
+        uv "${args[@]}"
