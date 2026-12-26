@@ -1,0 +1,72 @@
+name: Setup Rust toolchain and Cargo cache
+description: Install a Rust toolchain via dtolnay/rust-toolchain and configure Swatinem/rust-cache.
+
+inputs:
+  toolchain:
+    description: Rust toolchain specification (e.g. 'stable', '1.100.1', 'nightly').
+    required: false
+    default: 'stable'
+  components:
+    description: Optional comma-separated rustup components (e.g. 'rustfmt, clippy').
+    required: false
+    default: ''
+  targets:
+    description: Optional comma-separated compilation targets (e.g. 'wasm32-unknown-unknown').
+    required: false
+    default: ''
+  cache:
+    description: Whether to enable Swatinem/rust-cache ('true' or 'false').
+    required: false
+    default: 'true'
+  workspaces:
+    description: Optional newline-separated Cargo workspace paths for Swatinem/rust-cache.
+    required: false
+    default: ''
+  shared-key:
+    description: Optional shared cache key passed to Swatinem/rust-cache.
+    required: false
+    default: ''
+  cache-key:
+    description: Optional additional cache key suffix passed to Swatinem/rust-cache `key`.
+    required: false
+    default: ''
+  cache-targets:
+    description: Whether to cache Cargo workspace target directories ('true' or 'false').
+    required: false
+    default: 'true'
+  cache-on-failure:
+    description: Whether to save the Cargo cache even when the job fails ('true' or 'false').
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Validate boolean inputs
+      if: >-
+        ${{
+          (inputs.cache != 'true' && inputs.cache != 'false') ||
+          (inputs.cache-targets != 'true' && inputs.cache-targets != 'false') ||
+          (inputs.cache-on-failure != 'true' && inputs.cache-on-failure != 'false')
+        }}
+      shell: bash
+      run: |
+        echo "::error::inputs.cache, inputs.cache-targets, and inputs.cache-on-failure must be 'true' or 'false'"
+        exit 1
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        components: ${{ inputs.components }}
+        targets: ${{ inputs.targets }}
+
+    - name: Configure Cargo cache
+      if: ${{ inputs.cache == 'true' }}
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: ${{ inputs.workspaces }}
+        shared-key: ${{ inputs.shared-key }}
+        key: ${{ inputs.cache-key }}
+        cache-targets: ${{ inputs.cache-targets }}
+        cache-on-failure: ${{ inputs.cache-on-failure }}

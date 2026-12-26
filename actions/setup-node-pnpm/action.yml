@@ -1,0 +1,60 @@
+name: Setup Node and pnpm
+description: Configure pnpm and Node.js with lockfile-aware pnpm store caching and optional frozen install.
+
+inputs:
+  node-version:
+    description: Node.js version to install (e.g. '24', '26', or exact semver).
+    required: false
+    default: '24'
+  pnpm-version:
+    description: Optional pnpm version. Leave empty to honor packageManager in package.json.
+    required: false
+    default: ''
+  install:
+    description: Whether to run `pnpm install --frozen-lockfile` ('true' or 'false').
+    required: false
+    default: 'true'
+  cache:
+    description: Enable actions/setup-node pnpm store cache ('true' or 'false'). Set 'false' on lockfile-free checkouts.
+    required: false
+    default: 'true'
+  working-directory:
+    description: Directory in which to run `pnpm install --frozen-lockfile`.
+    required: false
+    default: '.'
+  cache-dependency-path:
+    description: Optional lockfile path passed to actions/setup-node cache-dependency-path.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Validate boolean inputs
+      if: >-
+        ${{
+          (inputs.install != 'true' && inputs.install != 'false') ||
+          (inputs.cache != 'true' && inputs.cache != 'false')
+        }}
+      shell: bash
+      run: |
+        echo "::error::inputs.install and inputs.cache must be 'true' or 'false'"
+        exit 1
+
+    - name: Setup pnpm
+      uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: Setup Node.js with optional pnpm store cache
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ inputs.cache == 'true' && 'pnpm' || '' }}
+        cache-dependency-path: ${{ inputs.cache == 'true' && inputs.cache-dependency-path || '' }}
+
+    - name: Install dependencies (frozen lockfile)
+      if: ${{ inputs.install == 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pnpm install --frozen-lockfile

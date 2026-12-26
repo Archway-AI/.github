@@ -1,0 +1,93 @@
+name: Validate Composite Actions
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-actions-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  validate-actions:
+    name: Lint, SHA-pin audit, and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Download and verify pinned actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="$RUNNER_TEMP/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSLo "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "$ACTIONLINT_SHA256" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+
+      - name: Verify strict workflow & composite action policy (0 unpinned tags)
+        uses: ./actions/ci-policy-check
+        with:
+          check-workflows: 'true'
+          check-actions: 'true'
+          require-sha-pins: 'true'
+          require-persist-credentials-false: 'true'
+
+      - name: Run ci-policy-check unit tests
+        run: python3 -B -m unittest discover -s actions/ci-policy-check -p 'test_*.py' -v
+
+  smoke-composite-actions:
+    name: Smoke-test composite setup actions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Smoke setup-node-pnpm (install and lockfile cache disabled)
+        uses: ./actions/setup-node-pnpm
+        with:
+          node-version: '24'
+          pnpm-version: '10'
+          install: 'false'
+          cache: 'false'
+
+      - name: Verify Node and pnpm binaries
+        run: |
+          node --version
+          pnpm --version
+
+      - name: Smoke setup-python-uv (sync disabled)
+        uses: ./actions/setup-python-uv
+        with:
+          python-version: '3.11.13'
+          uv-version: '0.8.11'
+          enable-cache: 'false'
+          sync: 'false'
+
+      - name: Verify Python and uv binaries
+        run: |
+          python --version
+          uv --version
+
+      - name: Smoke setup-rust (cache disabled)
+        uses: ./actions/setup-rust
+        with:
+          toolchain: stable
+          cache: 'false'
+
+      - name: Verify rustc and cargo binaries
+        run: |
+          rustc --version
+          cargo --version

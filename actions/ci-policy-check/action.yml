@@ -1,0 +1,78 @@
+name: CI Policy Check
+description: Thin, fail-closed workflow hygiene, SHA-pinning, and PR DCO sign-off verifier.
+
+inputs:
+  check-workflows:
+    description: Validate workflows under workflows-dir for timeouts, concurrency, and permissions ('true' or 'false').
+    required: false
+    default: 'true'
+  check-actions:
+    description: Validate composite actions under actions-dir for metadata, shells, and pinning ('true' or 'false').
+    required: false
+    default: 'false'
+  workflows-dir:
+    description: Relative path to the repository workflows directory.
+    required: false
+    default: '.github/workflows'
+  actions-dir:
+    description: Relative path to the repository composite actions directory.
+    required: false
+    default: 'actions'
+  max-timeout-minutes:
+    description: Maximum allowed job timeout-minutes value.
+    required: false
+    default: '60'
+  require-sha-pins:
+    description: Require full 40-hex commit SHA pins on all external third-party actions ('true' or 'false').
+    required: false
+    default: 'false'
+  require-persist-credentials-false:
+    description: "Require `persist-credentials: false` on every actions/checkout step ('true' or 'false')."
+    required: false
+    default: 'false'
+  check-dco:
+    description: Enforce Signed-off-by DCO trailers across commits in dco-base-sha..dco-head-sha ('true' or 'false').
+    required: false
+    default: 'false'
+  dco-base-sha:
+    description: Full 40-hex base commit SHA for DCO checks (e.g. github.event.pull_request.base.sha).
+    required: false
+    default: ''
+  dco-head-sha:
+    description: Full 40-hex head commit SHA for DCO checks (e.g. github.event.pull_request.head.sha).
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Ensure PyYAML is available
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! python3 -B -c "import yaml" >/dev/null 2>&1; then
+          deps="$RUNNER_TEMP/ci-policy-pydeps"
+          python3 -B -m pip install --quiet --no-cache-dir --target "$deps" "PyYAML==6.0.2"
+          echo "CI_POLICY_PYTHONPATH=$deps" >> "$GITHUB_ENV"
+        fi
+
+    - name: Run CI policy checks
+      shell: bash
+      env:
+        POLICY_CHECK_WORKFLOWS: ${{ inputs.check-workflows }}
+        POLICY_CHECK_ACTIONS: ${{ inputs.check-actions }}
+        POLICY_WORKFLOWS_DIR: ${{ inputs.workflows-dir }}
+        POLICY_ACTIONS_DIR: ${{ inputs.actions-dir }}
+        POLICY_MAX_TIMEOUT_MINUTES: ${{ inputs.max-timeout-minutes }}
+        POLICY_REQUIRE_SHA_PINS: ${{ inputs.require-sha-pins }}
+        POLICY_REQUIRE_PERSIST_CREDENTIALS_FALSE: ${{ inputs.require-persist-credentials-false }}
+        POLICY_CHECK_DCO: ${{ inputs.check-dco }}
+        POLICY_DCO_BASE_SHA: ${{ inputs.dco-base-sha }}
+        POLICY_DCO_HEAD_SHA: ${{ inputs.dco-head-sha }}
+      run: |
+        set -euo pipefail
+        if [ -n "${CI_POLICY_PYTHONPATH:-}" ]; then
+          PYTHONPATH="$CI_POLICY_PYTHONPATH" python3 -B "$GITHUB_ACTION_PATH/check_policy.py"
+        else
+          python3 -B "$GITHUB_ACTION_PATH/check_policy.py"
+        fi
