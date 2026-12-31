@@ -23,6 +23,8 @@ All public Archway repositories ship under **Apache-2.0** with 0% revenue share.
 | [`archway-ui`](https://github.com/Archway-AI/archway-ui) | React 19 design system, composable AppShell, CSP-safe persistence, and human-in-the-loop agent UI primitives. |
 | [`archway-content`](https://github.com/Archway-AI/archway-content) | Git-native headless MDX content core, scoped docs/help/blog UI, lossless MDX blocks, and MCP server. |
 | [`archway-pixel`](https://github.com/Archway-AI/archway-pixel) | First-party browser analytics (`archway.event.v1`) and consent management (CMP) compatible with Shopify Customer Events and GA4. |
+| [`archway-reviews`](https://github.com/Archway-AI/archway-reviews) | Self-hosted product reviews, Q&A, verified-buyer proofs, Shadow-DOM storefront widgets under 25 KB, PostgreSQL 18 forced RLS, and config-as-code with zero per-order fees. |
+| [`archway-convert`](https://github.com/Archway-AI/archway-convert) | Self-hosted storefront experimentation, upsells, and holdout-lift attribution with a Rust/WASM rules kernel, Shopify Functions, PostgreSQL 18 forced RLS, and config-as-code. |
 
 ---
 
@@ -58,6 +60,10 @@ Every public Archway package is published under the `@archwayai` scope on **`reg
 | [`@archwayai/connections-cdp`](https://www.npmjs.com/package/@archwayai/connections-cdp) | `0.1.1` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Composable CDP core for Archway Connections: Postgres 18 / ClickHouse `WarehouseDriver`, `AudienceIR`, 5-level Privacy Firewall, Profiles/IDR, `JourneyEngine`, and signed-token In-App APIs. |
 | [`@archwayai/connections-links`](https://www.npmjs.com/package/@archwayai/connections-links) | `0.1.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Owned Universal Links (AASA), Android App Links (`assetlinks.json`), branded short URLs, zero-dependency SVG QR codes, and App-Store-compliant deterministic deferred deep links for Archway Connections. |
 | [`@archwayai/connections-react-native`](https://www.npmjs.com/package/@archwayai/connections-react-native) | `0.1.0` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | React Native event capture, Bell Inbox, and Archway Links client for Archway Connections. |
+| [`@archwayai/convert-config`](https://www.npmjs.com/package/@archwayai/convert-config) | `0.1.0` | [`archway-convert`](https://github.com/Archway-AI/archway-convert) | Canonical `convert-profile.json` and `archway.convert.config.v1` schema, validator, deterministic export, dry-run diff and plan, idempotent apply service, and `archway-convert-config` CLI for Archway Convert. |
+| [`@archwayai/convert-db`](https://www.npmjs.com/package/@archwayai/convert-db) | `0.1.0` | [`archway-convert`](https://github.com/Archway-AI/archway-convert) | PostgreSQL 18 schema, `FORCE ROW LEVEL SECURITY` tenant scoping, and migration runner for Archway Convert. |
+| [`@archwayai/convert-landing-pages`](https://www.npmjs.com/package/@archwayai/convert-landing-pages) | `0.1.0` | [`archway-convert`](https://github.com/Archway-AI/archway-convert) | Shoppable MDX landing pages, CRO blocks, edge middleware, section experiments, and server-side funnel attribution for Archway Convert. |
+| [`@archwayai/convert-rules-engine`](https://www.npmjs.com/package/@archwayai/convert-rules-engine) | `0.1.0` | [`archway-convert`](https://github.com/Archway-AI/archway-convert) | Deterministic JSON AST merchandising rules evaluator, prebuilt Rust/WASM loader, and HMAC-SHA256 A/B bucketer for Archway Convert. |
 
 ---
 
