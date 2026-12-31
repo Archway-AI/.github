@@ -6,6 +6,26 @@ Modular building blocks for modern commerce, content, telemetry, event routing, 
 
 ---
 
+## Public Open-Source Repositories
+
+All public Archway repositories ship under **Apache-2.0** with 0% revenue share. Server and multi-tenant repositories enforce PostgreSQL 18 forced row-level security (`FORCE ROW LEVEL SECURITY`) and use deterministic Rust/WASM modules where performance or replayability requires them.
+
+| Repository | Focus |
+|---|---|
+| [`archway-commerce`](https://github.com/Archway-AI/archway-commerce) | Self-hosted commerce engine, hosted checkout, and merchant admin with Shopify `2026-10` API compatibility, Rust/WASM functions, GitHub-repo apps, and 0% revenue share. |
+| [`archway-crm`](https://github.com/Archway-AI/archway-crm) | Agent-driven B2B CRM built on Rust/WASM, PostgreSQL 18 forced RLS, Next.js 16, and Astro 5. |
+| [`archway-flows`](https://github.com/Archway-AI/archway-flows) | Durable, governed automation engine on Temporal, Rust, PostgreSQL 18 forced RLS, MCP, and Action Ledger. |
+| [`archway-data`](https://github.com/Archway-AI/archway-data) | Single-binary Rust ELT engine, warm dlt worker pool, native REST and SQL/CDC connectors, embedded DuckDB DAG executor, and MCP server. |
+| [`archway-kb`](https://github.com/Archway-AI/archway-kb) | Governed knowledge engine (`archway.kb.v1`), Rust CLI, MCP, and HTTP server, PostgreSQL 18 forced RLS contract, and browser Knowledge Studio. |
+| [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Event router, consent gate, Reverse ETL, composable CDP core, declarative destinations, Node and mobile SDKs, and MCP server. |
+| [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Shared commerce app CLI, host adapters, durable workflows, PostgreSQL 18 RLS scoping (`@archwayai/pg-scope`), config-as-code, and mail suppressions. |
+| [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | Approvals, spend caps, kill switches, single-use warrants, and offline-verifiable receipts for AI agents. |
+| [`archway-ui`](https://github.com/Archway-AI/archway-ui) | React 19 design system, composable AppShell, CSP-safe persistence, and human-in-the-loop agent UI primitives. |
+| [`archway-content`](https://github.com/Archway-AI/archway-content) | Git-native headless MDX content core, scoped docs/help/blog UI, lossless MDX blocks, and MCP server. |
+| [`archway-pixel`](https://github.com/Archway-AI/archway-pixel) | First-party browser analytics (`archway.event.v1`) and consent management (CMP) compatible with Shopify Customer Events and GA4. |
+
+---
+
 ## Live Public Packages (`@archwayai/*` on npm)
 
 Every public Archway package is published under the `@archwayai` scope on **`registry.npmjs.org`** under **Apache-2.0** — zero private registry tokens required.
@@ -25,6 +45,7 @@ Every public Archway package is published under the `@archwayai` scope on **`reg
 | [`@archwayai/host-kit`](https://www.npmjs.com/package/@archwayai/host-kit) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Shared install, OAuth, webhook replay/signature verification, token custody, tenancy, and privacy lifecycle router for Shopify and Archway Commerce apps. |
 | [`@archwayai/workflow-kit`](https://www.npmjs.com/package/@archwayai/workflow-kit) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Dual-runtime durable workflows (`PostgresWorkflowRunner` on Postgres 18 `SKIP LOCKED` + `TemporalWorkflowPort` config seam) with IDs-only payload guards and safe side-effect recovery. |
 | [`@archwayai/sender-port`](https://www.npmjs.com/package/@archwayai/sender-port) | `0.1.1` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Zero-dependency mail delivery port, unified HMAC-SHA256 suppressions (surviving PII erasure), RFC 8058 one-click unsubscribe, deliverability circuit breaker, and Resend/SES feedback parsers. |
+| [`@archwayai/pg-scope`](https://www.npmjs.com/package/@archwayai/pg-scope) | `0.1.0` | [`archway-growth-kit`](https://github.com/Archway-AI/archway-growth-kit) | Zero-dependency PostgreSQL 18 multi-tenant transaction-local scoping contract, fail-closed `FORCE ROW LEVEL SECURITY` SQL builders, deterministic schema dump normalizer, and conformance gate. |
 | [`@archwayai/connections-spec`](https://www.npmjs.com/package/@archwayai/connections-spec) | `0.2.1` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Canonical `archway.event.v1` envelope (61 events across 9 families), consent gate, clock-skew reconciliation, poison-ID guards, and JSON Schema. |
 | [`@archwayai/connections-sdk`](https://www.npmjs.com/package/@archwayai/connections-sdk) | `0.2.1` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | Destination adapter contract, declarative Action Kit, subscription filter AST, credential sources, read-only SQL validator, and contract-test harness. |
 | [`@archwayai/connections-destinations`](https://www.npmjs.com/package/@archwayai/connections-destinations) | `0.2.1` | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | First-party destination adapters for Meta CAPI, GA4, Google Ads, Klaviyo, ClickHouse, Slack, PostHog, HubSpot, and signed HTTP Webhooks. |

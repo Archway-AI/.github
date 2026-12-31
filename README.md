@@ -1,6 +1,6 @@
 # Archway-AI `.github`
 
-Organization-wide GitHub community health files (`profile/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`) and **thin, SHA-pinned composite setup actions** shared across `Archway-AI/*` repositories.
+Organization-wide GitHub community health files (`profile/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`) and **thin, SHA-pinned composite setup actions** shared across `Archway-AI/*` repositories.
 
 ## Explicit Non-Goal: No Monolithic `universal-ci.yml`
 
