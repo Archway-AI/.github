@@ -414,7 +414,7 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
         `profile/README.md must state CRM's verified ${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`,
       );
     }
-    const staleCrmCounts = new Set([91, 93, 94]);
+    const staleCrmCounts = new Set([91, 93, 94, 102]);
     const forcedCountRe = /\b(\d+) forced(?: PostgreSQL 18)? RLS tables\b/gi;
     let forcedMatch;
     while ((forcedMatch = forcedCountRe.exec(profileMd)) !== null) {
