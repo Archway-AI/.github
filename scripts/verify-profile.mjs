@@ -212,7 +212,7 @@ function verifyLinksAndHygiene(filePath, content) {
   }
 }
 
-function verifyProfileAgainstCatalog(profileMd, catalog, repoByName) {
+function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
   // 1. Every public repo in catalog.json must be linked in profile/README.md
   for (const repo of catalog.publicRepositories) {
     if (!profileMd.includes(repo.url)) {
@@ -340,6 +340,15 @@ function verifyProfileAgainstCatalog(profileMd, catalog, repoByName) {
   if (/60-second/i.test(profileMd)) {
     fail("profile/README.md must not make a universal 60-second startup claim");
   }
+  if (/--live\b/.test(profileMd)) {
+    fail("profile/README.md must not advertise the unsupported --live demo flag");
+  }
+  if (/--live\b/.test(demoMd)) {
+    fail("demos/growth-os-order-flow/README.md must not advertise the unsupported --live flag");
+  }
+  if (/\.\.\/archway-data\b/.test(profileMd)) {
+    fail("profile/README.md archway-data quickstart must not collide on ./archway-data path");
+  }
 
   const crmRepo = repoByName.get("archway-crm");
   if (crmRepo && crmRepo.forcedRlsTables !== null) {
@@ -348,8 +357,8 @@ function verifyProfileAgainstCatalog(profileMd, catalog, repoByName) {
         `profile/README.md must state CRM's verified ${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`,
       );
     }
-    if (/\b91 forced\b/i.test(profileMd)) {
-      fail("profile/README.md still contains stale CRM forced-RLS count (91)");
+    if (/\b(?:91|93) forced\b/i.test(profileMd)) {
+      fail("profile/README.md still contains stale CRM forced-RLS count (91 or 93)");
     }
   }
 
@@ -394,8 +403,8 @@ function main() {
   if (demoMd !== null) {
     verifyLinksAndHygiene(DEMO_README_PATH, demoMd);
   }
-  if (profileMd !== null && catalog !== null && catalogState) {
-    verifyProfileAgainstCatalog(profileMd, catalog, catalogState.repoByName);
+  if (profileMd !== null && demoMd !== null && catalog !== null && catalogState) {
+    verifyProfileAgainstCatalog(profileMd, demoMd, catalog, catalogState.repoByName);
   }
 
   if (errors.length > 0) {
@@ -407,11 +416,16 @@ function main() {
   }
 
   const totalPorts = catalog.publicRepositories.reduce((sum, r) => sum + r.ports.length, 0);
+  const devOnlyPorts = catalog.publicRepositories.reduce(
+    (sum, r) => sum + r.ports.filter((p) => p.compose === "dev-only").length,
+    0,
+  );
+  const singleHostAndAppPorts = totalPorts - devOnlyPorts;
   console.log(
     `verify-profile PASS: ${catalog.publicRepositories.length} public repos, ` +
       `${catalog.privateCompanions.length} private companions disclosed, ` +
       `${catalog.npmPackages.length} npm packages verified, ` +
-      `${totalPorts} unique host ports (0 collisions), ` +
+      `${totalPorts} unique host ports (${singleHostAndAppPorts} single-host/app, ${devOnlyPorts} dev-only, 0 collisions), ` +
       `0 broken links, 0 hygiene violations.`,
   );
 }

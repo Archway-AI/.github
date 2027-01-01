@@ -37,37 +37,44 @@
       "quickstartUrl": "https://github.com/Archway-AI/archway-crm#readme",
       "startupMode": "local-source-build",
       "postgresVersion": 18,
-      "forcedRlsTables": 93,
+      "forcedRlsTables": 94,
       "ports": [
         {
           "service": "api",
           "port": 4201,
-          "protocol": "http"
+          "protocol": "http",
+          "compose": "single-host"
         },
         {
           "service": "app",
           "port": 3020,
-          "protocol": "http"
+          "protocol": "http",
+          "compose": "single-host"
         },
         {
           "service": "portals",
           "port": 4321,
-          "protocol": "http"
-        },
-        {
-          "service": "postgres",
-          "port": 5441,
-          "protocol": "tcp"
-        },
-        {
-          "service": "temporal-grpc",
-          "port": 7235,
-          "protocol": "grpc"
+          "protocol": "http",
+          "compose": "single-host"
         },
         {
           "service": "temporal-ui",
           "port": 8234,
-          "protocol": "http"
+          "protocol": "http",
+          "compose": "single-host",
+          "optional": true
+        },
+        {
+          "service": "postgres",
+          "port": 5441,
+          "protocol": "tcp",
+          "compose": "dev-only"
+        },
+        {
+          "service": "temporal-grpc",
+          "port": 7235,
+          "protocol": "grpc",
+          "compose": "dev-only"
         }
       ]
     },
@@ -200,6 +207,11 @@
         {
           "service": "server",
           "port": 4100,
+          "protocol": "http"
+        },
+        {
+          "service": "cockpit",
+          "port": 4111,
           "protocol": "http"
         },
         {

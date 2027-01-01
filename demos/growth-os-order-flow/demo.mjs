@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * One Order Through the Growth OS (Commerce -> Connections -> Flows -> Action Ledger).
+ * Self-contained local reference simulation of the four-engine Growth OS architecture
+ * (Commerce, Connections, Flows, and Action Ledger).
  * Zero external dependencies. Requires Node 24+.
  *
- * Modes:
- *   --self-contained (default): starts four local loopback HTTP servers on ephemeral ports
- *                               implementing the wire contracts with zero Docker or credentials.
- *   --live:                     probes and targets running Docker Compose stacks via
- *                               COMMERCE_URL, CONNECTIONS_URL, FLOWS_URL, and LEDGER_URL.
+ * Starts four local loopback HTTP reference servers on ephemeral ports to model
+ * minor-unit order pricing, consent routing, approval pauses, single-use war_v1
+ * warrants, and offline SHA-256 receipt verification. It does not call live
+ * Docker Compose stacks or mirror every live product HTTP route.
+ *
+ * For a real live transaction against Docker and PostgreSQL 18, run
+ * ./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict in
+ * Archway-AI/archway-commerce.
  */
 
 import http from "node:http";
@@ -788,41 +792,6 @@ export async function startReferenceStack() {
   };
 }
 
-async function probeEndpoint(url, timeoutMs) {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-    return { ok: res.ok, status: res.status, url };
-  } catch (err) {
-    return { ok: false, status: null, url, error: err.message };
-  }
-}
-
-export async function probeLiveHealth(urls, timeoutMs = 3000) {
-  const commerceReady = await probeEndpoint(`${urls.commerce}/ready`, timeoutMs);
-  const commerceProbe =
-    commerceReady.ok || commerceReady.status !== 404
-      ? commerceReady
-      : await probeEndpoint(`${urls.commerce}/health`, timeoutMs);
-
-  const [connectionsProbe, flowsProbe, ledgerProbe] = await Promise.all([
-    probeEndpoint(`${urls.connections}/healthz`, timeoutMs),
-    probeEndpoint(`${urls.flows}/readyz`, timeoutMs),
-    probeEndpoint(`${urls.ledger}/health`, timeoutMs),
-  ]);
-
-  const checks = [
-    { service: "commerce", ...commerceProbe },
-    { service: "connections", ...connectionsProbe },
-    { service: "flows", ...flowsProbe },
-    { service: "ledger", ...ledgerProbe },
-  ];
-
-  return {
-    ok: checks.every((c) => c.ok),
-    checks,
-  };
-}
-
 async function postJson(url, payload, headers = {}) {
   const res = await fetch(url, {
     method: "POST",
@@ -833,39 +802,13 @@ async function postJson(url, payload, headers = {}) {
   return { status: res.status, ok: res.ok, data };
 }
 
-export async function runOrderFlowDemo(options = {}) {
-  const mode = options.mode ?? "self-contained";
+export async function runOrderFlowDemo() {
   const startedAt = Date.now();
-  let stack = null;
-  let urls = options.urls;
-
-  if (mode === "self-contained") {
-    stack = await startReferenceStack();
-    urls = stack.urls;
-  } else if (mode === "live") {
-    urls = {
-      commerce: (options.urls?.commerce ?? process.env.COMMERCE_URL ?? "http://127.0.0.1:4318").replace(/\/+$/, ""),
-      connections: (options.urls?.connections ?? process.env.CONNECTIONS_URL ?? "http://127.0.0.1:8787").replace(/\/+$/, ""),
-      flows: (options.urls?.flows ?? process.env.FLOWS_URL ?? "http://127.0.0.1:4101").replace(/\/+$/, ""),
-      ledger: (options.urls?.ledger ?? process.env.LEDGER_URL ?? "http://127.0.0.1:4100").replace(/\/+$/, ""),
-    };
-    const health = await probeLiveHealth(urls, options.healthTimeoutMs ?? 3000);
-    if (!health.ok) {
-      const failed = health.checks
-        .filter((c) => !c.ok)
-        .map((c) => `${c.service} (${c.url}: ${c.status ?? c.error})`)
-        .join(", ");
-      const err = new Error(`Live health probe failed closed: ${failed}`);
-      err.code = "LIVE_HEALTH_FAILED";
-      err.health = health;
-      throw err;
-    }
-  } else {
-    throw new RangeError(`Unsupported mode: ${mode}`);
-  }
+  const stack = await startReferenceStack();
+  const urls = stack.urls;
 
   try {
-    // Stage 1: Archway Commerce (deterministic integer minor units, $79.00 order + $79.00 gift card = $0.00 due)
+    // Stage 1: Archway Commerce reference simulation (integer minor units, $79.00 order minus $79.00 gift card equals $0.00 due)
     const cartRes = await postJson(
       `${urls.commerce}/api/2026-10/graphql.json`,
       {
@@ -878,7 +821,7 @@ export async function runOrderFlowDemo(options = {}) {
           currencyCode: "USD",
         },
       },
-      { "x-shopify-storefront-access-token": process.env.COMMERCE_STOREFRONT_TOKEN ?? "demo-storefront-token" },
+      { "x-shopify-storefront-access-token": "demo-storefront-token" },
     );
     if (!cartRes.ok || !cartRes.data?.data?.cartCreate?.cart) {
       throw new Error(`Stage 1 cartCreate failed (HTTP ${cartRes.status})`);
@@ -896,7 +839,7 @@ export async function runOrderFlowDemo(options = {}) {
       {
         query: "query RecentOrders { orders(first: 5, reverse: true) { nodes { id name displayFinancialStatus totalPriceSet { shopMoney { amount currencyCode } } } } }",
       },
-      { "x-shopify-access-token": process.env.COMMERCE_ADMIN_TOKEN ?? "demo-admin-token" },
+      { "x-shopify-access-token": "demo-admin-token" },
     );
     if (!adminRes.ok || !adminRes.data?.data?.orders?.nodes?.length) {
       throw new Error(`Stage 1 Admin GraphQL readback failed (HTTP ${adminRes.status})`);
@@ -906,7 +849,7 @@ export async function runOrderFlowDemo(options = {}) {
       throw new Error(`Stage 1 Admin GraphQL did not return created order ${confirmedOrder.id}`);
     }
 
-    // Stage 2: Archway Connections (archway.event.v1 consent-aware routing)
+    // Stage 2: Archway Connections reference simulation (archway.event.v1 consent-aware routing)
     const orderEvent = {
       protocol_version: "archway.event.v1",
       event_id: `purchase_${confirmedOrder.legacyResourceId}`,
@@ -944,35 +887,24 @@ export async function runOrderFlowDemo(options = {}) {
         currency: confirmedOrder.currencyCode,
       },
     };
-    const connRes = await postJson(
-      `${urls.connections}/v1/events`,
-      orderEvent,
-      process.env.CONNECTIONS_API_KEY ? { authorization: `Bearer ${process.env.CONNECTIONS_API_KEY}` } : {},
-    );
+    const connRes = await postJson(`${urls.connections}/v1/events`, orderEvent);
     if (!connRes.ok || !connRes.data?.accepted) {
       throw new Error(`Stage 2 Connections ingest failed (HTTP ${connRes.status})`);
     }
 
-    // Stage 3: Archway Flows (durable workflow pauses on high-value refund guardrail)
+    // Stage 3: Archway Flows reference simulation (workflow pauses on high-value refund guardrail)
     const refundCents = confirmedOrder.subtotalCents;
-    const flowStartRes = await postJson(
-      `${urls.flows}/v1/runs`,
-      {
-        orderId: confirmedOrder.id,
-        orderName: confirmedOrder.name,
-        refundCents,
-        autoRefundThresholdCents: 5000,
-      },
-      process.env.FLOWS_TOKEN ? { authorization: `Bearer ${process.env.FLOWS_TOKEN}` } : {},
-    );
+    const flowStartRes = await postJson(`${urls.flows}/v1/runs`, {
+      orderId: confirmedOrder.id,
+      orderName: confirmedOrder.name,
+      refundCents,
+      autoRefundThresholdCents: 5000,
+    });
     if (!flowStartRes.ok || flowStartRes.data?.status !== "awaiting_human_approval") {
       throw new Error(`Stage 3 Flows guardrail pause failed (HTTP ${flowStartRes.status})`);
     }
 
-    // Stage 4: Archway Action Ledger (propose -> approve -> single-use war_v1 warrant -> replay rejection -> offline receipt verification)
-    const ledgerHeaders = process.env.ACTION_LEDGER_API_KEY
-      ? { authorization: `Bearer ${process.env.ACTION_LEDGER_API_KEY}` }
-      : {};
+    // Stage 4: Archway Action Ledger reference simulation (propose, approve, single-use war_v1 warrant, replay rejection, offline receipt verification)
     const proposeInput = {
       orderId: confirmedOrder.id,
       orderName: confirmedOrder.name,
@@ -980,71 +912,57 @@ export async function runOrderFlowDemo(options = {}) {
       currency: confirmedOrder.currencyCode,
       flowRunId: flowStartRes.data.runId,
     };
-    const proposeRes = await postJson(
-      `${urls.ledger}/v1/actions`,
-      {
-        agentId: "flows-refund-agent",
-        action: "refund.create",
-        target: `order:${confirmedOrder.name}`,
-        subject: `order:${confirmedOrder.legacyResourceId}`,
-        amountCents: refundCents,
-        currency: confirmedOrder.currencyCode,
-        input: proposeInput,
-      },
-      ledgerHeaders,
-    );
+    const proposeRes = await postJson(`${urls.ledger}/v1/actions`, {
+      agentId: "flows-refund-agent",
+      action: "refund.create",
+      target: `order:${confirmedOrder.name}`,
+      subject: `order:${confirmedOrder.legacyResourceId}`,
+      amountCents: refundCents,
+      currency: confirmedOrder.currencyCode,
+      input: proposeInput,
+    });
     if (!proposeRes.ok || !proposeRes.data?.action?.actionId) {
       throw new Error(`Stage 4 Action Ledger propose failed (HTTP ${proposeRes.status})`);
     }
     const action = proposeRes.data.action;
 
-    const decideRes = await postJson(
-      `${urls.ledger}/v1/actions/${action.actionId}/decide`,
-      {
-        decision: "approve",
-        reviewerId: "operator_demo",
-        note: "Order total and return policy verified",
-      },
-      ledgerHeaders,
-    );
+    const decideRes = await postJson(`${urls.ledger}/v1/actions/${action.actionId}/decide`, {
+      decision: "approve",
+      reviewerId: "operator_demo",
+      note: "Order total and return policy verified",
+    });
     if (!decideRes.ok || !decideRes.data?.warrant?.token) {
       throw new Error(`Stage 4 Action Ledger approval failed (HTTP ${decideRes.status})`);
     }
     const warrant = decideRes.data.warrant;
 
-    // Resume Flows with the signed single-use warrant (executes side effect once)
-    const flowResumeRes = await postJson(
-      `${urls.flows}/v1/runs/${flowStartRes.data.runId}/resume`,
-      {
-        actionId: action.actionId,
-        payloadSha256: action.payloadSha256,
-        warrantToken: warrant.token,
-      },
-      process.env.FLOWS_TOKEN ? { authorization: `Bearer ${process.env.FLOWS_TOKEN}` } : {},
-    );
+    // Resume simulated Flows run with the signed single-use warrant (executes side effect once)
+    const flowResumeRes = await postJson(`${urls.flows}/v1/runs/${flowStartRes.data.runId}/resume`, {
+      actionId: action.actionId,
+      payloadSha256: action.payloadSha256,
+      warrantToken: warrant.token,
+    });
     if (!flowResumeRes.ok || flowResumeRes.data?.run?.status !== "completed") {
       throw new Error(`Stage 3/4 Flows resume with warrant failed (HTTP ${flowResumeRes.status})`);
     }
 
     // Attempt to replay the exact same single-use war_v1 warrant (must be rejected with HTTP 409)
-    const replayRes = await postJson(
-      `${urls.ledger}/v1/warrants/consume`,
-      {
-        token: warrant.token,
-        actionId: action.actionId,
-        payloadSha256: action.payloadSha256,
-        executionRef: `replay_${confirmedOrder.name}`,
-      },
-      ledgerHeaders,
-    );
+    const replayRes = await postJson(`${urls.ledger}/v1/warrants/consume`, {
+      token: warrant.token,
+      actionId: action.actionId,
+      payloadSha256: action.payloadSha256,
+      executionRef: `replay_${confirmedOrder.name}`,
+    });
 
     // Fetch receipt log and verify the SHA-256 hash chain offline
-    const receiptsRes = await fetch(`${urls.ledger}/v1/receipts`, { headers: ledgerHeaders });
+    const receiptsRes = await fetch(`${urls.ledger}/v1/receipts`);
     const receiptsPayload = await receiptsRes.json();
     const receiptChain = verifyReceiptChain(receiptsPayload.receipts, { expectedOrgId: receiptsPayload.orgId });
 
     return {
-      mode,
+      mode: "local-reference-simulation",
+      simulated: true,
+      note: "Self-contained local reference simulation on Node 24 loopback ephemeral ports. Does not call live Docker Compose stacks.",
       elapsedMs: Date.now() - startedAt,
       urls,
       commerce: {
@@ -1070,71 +988,61 @@ export async function runOrderFlowDemo(options = {}) {
       },
     };
   } finally {
-    if (stack) {
-      await stack.close();
-    }
+    await stack.close();
   }
 }
 
 function printHumanSummary(result) {
-  const modeNote =
-    result.mode === "self-contained"
-      ? "self-contained (local loopback reference servers implementing Archway wire contracts; zero Docker or credentials)"
-      : "live (running Docker Compose stacks via COMMERCE_URL, CONNECTIONS_URL, FLOWS_URL, LEDGER_URL)";
-
-  console.log("Archway Growth OS walkthrough: One Order Through Four Engines");
-  console.log(`Mode: ${modeNote}`);
+  console.log("Archway Growth OS local reference simulation (four-engine order, consent, approval, and receipt flow)");
+  console.log("Mode: self-contained local reference simulation on Node 24 loopback ephemeral ports.");
+  console.log("Scope: zero external dependencies, Docker containers, or credentials. Does not call live product HTTP routes.");
   console.log("");
 
-  console.log("1. Archway Commerce (deterministic integer minor units and Admin GraphQL readback)");
-  console.log(`   Subtotal:     ${result.commerce.confirmedOrder.subtotalCents} cents ($${formatCents(result.commerce.confirmedOrder.subtotalCents)} USD)`);
-  console.log(`   Gift card:   -${result.commerce.confirmedOrder.giftCardAppliedCents} cents ($${formatCents(result.commerce.confirmedOrder.giftCardAppliedCents)} USD)`);
-  console.log(`   Amount due:   ${result.commerce.confirmedOrder.amountDueCents} cents ($${formatCents(result.commerce.confirmedOrder.amountDueCents)} USD)`);
-  console.log(`   Order ID:     ${result.commerce.adminOrder.id} (${result.commerce.adminOrder.name}, ${result.commerce.adminOrder.displayFinancialStatus})`);
+  console.log("1. Archway Commerce reference stage (integer minor units and Admin GraphQL readback)");
+  console.log(`   Subtotal:      ${result.commerce.confirmedOrder.subtotalCents} cents ($${formatCents(result.commerce.confirmedOrder.subtotalCents)} USD)`);
+  console.log(`   Gift card:    -${result.commerce.confirmedOrder.giftCardAppliedCents} cents ($${formatCents(result.commerce.confirmedOrder.giftCardAppliedCents)} USD)`);
+  console.log(`   Amount due:    ${result.commerce.confirmedOrder.amountDueCents} cents ($${formatCents(result.commerce.confirmedOrder.amountDueCents)} USD)`);
+  console.log(`   Order ID:      ${result.commerce.adminOrder.id} (${result.commerce.adminOrder.name}, ${result.commerce.adminOrder.displayFinancialStatus})`);
   console.log("");
 
-  console.log("2. Archway Connections (archway.event.v1 consent-aware destination routing)");
-  console.log(`   Event ID:     ${result.connections.event_id} (effective scope: ${result.connections.effective_consent_scope})`);
+  console.log("2. Archway Connections reference stage (archway.event.v1 consent routing)");
+  console.log(`   Event ID:      ${result.connections.event_id} (effective scope: ${result.connections.effective_consent_scope})`);
   for (const d of result.connections.deliveries) {
     const extra = d.strippedClickIds?.length ? ` [stripped: ${d.strippedClickIds.join(", ")}]` : "";
-    console.log(`   Destination:  ${d.destination} (${d.category}) -> ${d.status} (${d.reason})${extra}`);
+    console.log(`   Destination:   ${d.destination} (${d.category}) status=${d.status} (${d.reason})${extra}`);
   }
   console.log("");
 
-  console.log("3. Archway Flows (durable workflow guardrail and human approval)");
+  console.log("3. Archway Flows reference stage (refund guardrail and human approval pause)");
   console.log(`   Run ID:        ${result.flows.pausedRun.runId} (${result.flows.pausedRun.workflow})`);
-  console.log(`   Guardrail:     refund ${result.flows.pausedRun.refundCents} cents > threshold ${result.flows.pausedRun.thresholdCents} cents -> ${result.flows.pausedRun.status}`);
+  console.log(`   Guardrail:     refund ${result.flows.pausedRun.refundCents} cents exceeds ${result.flows.pausedRun.thresholdCents} cents; status=${result.flows.pausedRun.status}`);
   console.log(`   After warrant: ${result.flows.completedRun.status}`);
   console.log("");
 
-  console.log("4. Archway Action Ledger (RFC 8785 war_v1 single-use warrant and offline receipt chain)");
+  console.log("4. Archway Action Ledger reference stage (RFC 8785 war_v1 single-use warrant and offline receipt chain)");
   console.log(`   Action ID:     ${result.ledger.action.actionId} (payloadSha256: ${result.ledger.action.payloadSha256.slice(0, 16)}...)`);
   console.log(`   Warrant:       ${result.ledger.warrant.warrantId} (${result.ledger.warrant.token.slice(0, 24)}...)`);
   console.log(`   Replay check:  HTTP ${result.ledger.replayAttempt.httpStatus} (${result.ledger.replayAttempt.code})`);
   console.log(`   Receipt chain: ${result.ledger.receiptChain.count} receipts, receipt_chain_valid=${result.ledger.receiptChain.ok}, head=${result.ledger.receiptChain.headHash.slice(0, 16)}...`);
   console.log("");
-  console.log(`Completed all 4 stages in ${result.elapsedMs} ms.`);
+  console.log(`Completed all 4 simulated stages in ${result.elapsedMs} ms.`);
+  console.log("For a live transaction against Docker and PostgreSQL 18, run Archway-AI/archway-commerce:");
+  console.log("  ./scripts/quickstart.sh --prebuilt");
+  console.log("  export ARCHWAY_OWNER_KEY=<cmk_... printed by quickstart>");
+  console.log("  node examples/tour.ts --strict");
 }
 
 function parseCliArgs(argv) {
-  let mode = "self-contained";
-  let explicitMode = null;
   let json = false;
   let help = false;
 
   for (const arg of argv) {
     if (arg === "--self-contained") {
-      if (explicitMode && explicitMode !== "self-contained") {
-        throw new Error("Cannot combine --self-contained and --live");
-      }
-      explicitMode = "self-contained";
-      mode = "self-contained";
+      // Compatibility alias; the script always runs as a local reference simulation.
     } else if (arg === "--live") {
-      if (explicitMode && explicitMode !== "live") {
-        throw new Error("Cannot combine --self-contained and --live");
-      }
-      explicitMode = "live";
-      mode = "live";
+      throw new Error(
+        "Unsupported flag: --live. This script is a self-contained local reference simulation and does not speak live product HTTP routes. For a live transaction against Docker and PostgreSQL 18, run ./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict in Archway-AI/archway-commerce.",
+      );
     } else if (arg === "--json") {
       json = true;
     } else if (arg === "--help" || arg === "-h") {
@@ -1143,22 +1051,29 @@ function parseCliArgs(argv) {
       throw new Error(`Unknown flag: ${arg}`);
     }
   }
-  return { mode, json, help };
+  return { json, help };
 }
 
 async function main() {
-  const { mode, json, help } = parseCliArgs(process.argv.slice(2));
+  const { json, help } = parseCliArgs(process.argv.slice(2));
   if (help) {
-    console.log("Usage: node demos/growth-os-order-flow/demo.mjs [--self-contained | --live] [--json]");
+    console.log("Usage: node demos/growth-os-order-flow/demo.mjs [--json]");
+    console.log("");
+    console.log("Runs a self-contained local reference simulation of the four-engine order,");
+    console.log("consent, approval, and receipt architecture on Node 24 loopback ephemeral ports.");
     console.log("");
     console.log("Options:");
-    console.log("  --self-contained  Default. Runs against local loopback reference servers on ephemeral ports.");
-    console.log("  --live            Targets running stacks via COMMERCE_URL, CONNECTIONS_URL, FLOWS_URL, LEDGER_URL.");
     console.log("  --json            Prints the full structured JSON trace.");
+    console.log("  --self-contained  Compatibility alias for default local simulation mode.");
+    console.log("  --help, -h        Prints this help text.");
+    console.log("");
+    console.log("For a real live transaction against Docker and PostgreSQL 18, run");
+    console.log("./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict");
+    console.log("in https://github.com/Archway-AI/archway-commerce.");
     return;
   }
 
-  const result = await runOrderFlowDemo({ mode });
+  const result = await runOrderFlowDemo();
   if (json) {
     console.log(JSON.stringify(result, null, 2));
   } else {
