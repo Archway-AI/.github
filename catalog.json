@@ -128,7 +128,14 @@
       "startupMode": "prebuilt-binary",
       "postgresVersion": null,
       "forcedRlsTables": null,
-      "ports": []
+      "ports": [
+        {
+          "service": "dashboard",
+          "port": 4120,
+          "protocol": "http",
+          "scope": "single-host"
+        }
+      ]
     },
     {
       "name": "archway-kb",

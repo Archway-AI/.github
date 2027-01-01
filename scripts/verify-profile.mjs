@@ -14,10 +14,12 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const CATALOG_PATH = path.join(REPO_ROOT, "catalog.json");
 const PROFILE_README_PATH = path.join(REPO_ROOT, "profile", "README.md");
 const DEMO_README_PATH = path.join(REPO_ROOT, "demos", "growth-os-order-flow", "README.md");
+const DEMO_SCRIPT_PATH = path.join(REPO_ROOT, "demos", "growth-os-order-flow", "demo.mjs");
 
 const FORBIDDEN_PATTERNS = [
   { label: "em dash", re: /\u2014/g },
   { label: "en dash", re: /\u2013/g },
+  { label: "unquoted angle-bracket cmk placeholder", re: /<cmk_/g },
   { label: "local macOS path", re: /\/Users\/[A-Za-z0-9._-]+/g },
   { label: "local Linux home path", re: /\/home\/[A-Za-z0-9._-]+/g },
   { label: "file URI", re: /file:\/\//gi },
@@ -198,6 +200,14 @@ function verifyLinksAndHygiene(filePath, content) {
     }
 
     if (/^https?:\/\//i.test(target)) {
+      try {
+        const parsed = new URL(target);
+        if (!parsed.hostname) {
+          fail(`${relFile}: malformed external URL: ${target}`);
+        }
+      } catch {
+        fail(`${relFile}: malformed external URL: ${target}`);
+      }
       continue;
     }
 
@@ -238,7 +248,8 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
         `profile/README.md release link for ${repoName} uses ${tag}, expected ${repo.latestRelease} from catalog.json`,
       );
     }
-    if (kind === "download" && assetName && !assetName.includes(repo.latestRelease)) {
+    const isChecksumManifest = assetName === "SHA256SUMS.txt";
+    if (kind === "download" && assetName && !assetName.includes(repo.latestRelease) && !isChecksumManifest) {
       fail(
         `profile/README.md download asset ${assetName} for ${repoName} does not match release ${repo.latestRelease}`,
       );
@@ -446,6 +457,7 @@ function main() {
   const catalogRaw = readUtf8(CATALOG_PATH);
   const profileMd = readUtf8(PROFILE_README_PATH);
   const demoMd = readUtf8(DEMO_README_PATH);
+  const demoScript = readUtf8(DEMO_SCRIPT_PATH);
 
   let catalog = null;
   if (catalogRaw !== null) {
@@ -466,6 +478,9 @@ function main() {
   if (demoMd !== null) {
     verifyLinksAndHygiene(DEMO_README_PATH, demoMd);
   }
+  if (demoScript !== null && /<cmk_/.test(demoScript)) {
+    fail("demos/growth-os-order-flow/demo.mjs: contains unquoted angle-bracket cmk placeholder");
+  }
   if (profileMd !== null && demoMd !== null && catalog !== null && catalogState) {
     verifyProfileAgainstCatalog(profileMd, demoMd, catalog, catalogState.repoByName);
   }
@@ -479,6 +494,7 @@ function main() {
   }
 
   const totalPorts = catalog.publicRepositories.reduce((sum, r) => sum + r.ports.length, 0);
+  const stacksWithPorts = catalog.publicRepositories.filter((r) => r.ports.length > 0).length;
   const devOnlyPorts = catalog.publicRepositories.reduce(
     (sum, r) => sum + r.ports.filter((p) => p.compose === "dev-only").length,
     0,
@@ -488,8 +504,8 @@ function main() {
     `verify-profile PASS: ${catalog.publicRepositories.length} public repos, ` +
       `${catalog.privateCompanions.length} private companions disclosed, ` +
       `${catalog.npmPackages.length} npm packages verified, ` +
-      `${totalPorts} unique host ports (${singleHostAndAppPorts} single-host/app, ${devOnlyPorts} dev-only, 0 collisions), ` +
-      `0 broken links, 0 hygiene violations.`,
+      `${totalPorts} cataloged ports verified across ${stacksWithPorts} stacks (${singleHostAndAppPorts} single-host/app, ${devOnlyPorts} dev-only, 0 collisions), ` +
+      `0 broken local/self-repo links (external links checked by URL format only, not live HTTP), 0 hygiene violations.`,
   );
 }
 
