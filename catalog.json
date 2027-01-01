@@ -1,0 +1,621 @@
+{
+  "schemaVersion": "1",
+  "organization": "Archway-AI",
+  "verifiedAt": "2027-01-01",
+  "publicRepositories": [
+    {
+      "name": "archway-commerce",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.1.0-beta.6",
+      "url": "https://github.com/Archway-AI/archway-commerce",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-commerce#readme",
+      "startupMode": "prebuilt-images",
+      "postgresVersion": 18,
+      "forcedRlsTables": 231,
+      "ports": [
+        {
+          "service": "engine",
+          "port": 4318,
+          "protocol": "http"
+        },
+        {
+          "service": "admin",
+          "port": 3713,
+          "protocol": "http"
+        }
+      ]
+    },
+    {
+      "name": "archway-crm",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v2.6.1",
+      "url": "https://github.com/Archway-AI/archway-crm",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-crm#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": 93,
+      "ports": [
+        {
+          "service": "api",
+          "port": 4201,
+          "protocol": "http"
+        },
+        {
+          "service": "app",
+          "port": 3020,
+          "protocol": "http"
+        },
+        {
+          "service": "portals",
+          "port": 4321,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5441,
+          "protocol": "tcp"
+        },
+        {
+          "service": "temporal-grpc",
+          "port": 7235,
+          "protocol": "grpc"
+        },
+        {
+          "service": "temporal-ui",
+          "port": 8234,
+          "protocol": "http"
+        }
+      ]
+    },
+    {
+      "name": "archway-flows",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.1.0",
+      "url": "https://github.com/Archway-AI/archway-flows",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-flows#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": 12,
+      "ports": [
+        {
+          "service": "api",
+          "port": 4101,
+          "protocol": "http"
+        },
+        {
+          "service": "studio",
+          "port": 4102,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5439,
+          "protocol": "tcp"
+        },
+        {
+          "service": "temporal-grpc",
+          "port": 7233,
+          "protocol": "grpc"
+        },
+        {
+          "service": "temporal-ui",
+          "port": 8233,
+          "protocol": "http"
+        }
+      ]
+    },
+    {
+      "name": "archway-data",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.3.0",
+      "url": "https://github.com/Archway-AI/archway-data",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-data#readme",
+      "startupMode": "prebuilt-binary",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "archway-kb",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.1.0",
+      "url": "https://github.com/Archway-AI/archway-kb",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-kb#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "archway-connections",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.3.0",
+      "url": "https://github.com/Archway-AI/archway-connections",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-connections#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": 82,
+      "ports": [
+        {
+          "service": "api",
+          "port": 8787,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 54418,
+          "protocol": "tcp"
+        },
+        {
+          "service": "clickhouse-http",
+          "port": 18123,
+          "protocol": "http",
+          "optional": true
+        },
+        {
+          "service": "clickhouse-native",
+          "port": 19000,
+          "protocol": "tcp",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "archway-growth-kit",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.3.0",
+      "url": "https://github.com/Archway-AI/archway-growth-kit",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-growth-kit#readme",
+      "startupMode": "library",
+      "postgresVersion": 18,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "archway-action-ledger",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.2.1",
+      "url": "https://github.com/Archway-AI/archway-action-ledger",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-action-ledger#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": null,
+      "ports": [
+        {
+          "service": "server",
+          "port": 4100,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 54329,
+          "protocol": "tcp"
+        }
+      ]
+    },
+    {
+      "name": "archway-ui",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.15.1",
+      "url": "https://github.com/Archway-AI/archway-ui",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-ui#readme",
+      "startupMode": "library",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "archway-content",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v1.3.0",
+      "url": "https://github.com/Archway-AI/archway-content",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-content#readme",
+      "startupMode": "library",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "archway-pixel",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "pixel-v3.1.1",
+      "url": "https://github.com/Archway-AI/archway-pixel",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-pixel#readme",
+      "startupMode": "library",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "archway-reviews",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.1.0",
+      "url": "https://github.com/Archway-AI/archway-reviews",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-reviews#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": 97,
+      "ports": [
+        {
+          "service": "api",
+          "port": 3000,
+          "protocol": "http"
+        },
+        {
+          "service": "studio",
+          "port": 4421,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5442,
+          "protocol": "tcp"
+        }
+      ]
+    },
+    {
+      "name": "archway-convert",
+      "category": "growth-os",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "v0.1.0",
+      "url": "https://github.com/Archway-AI/archway-convert",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-convert#readme",
+      "startupMode": "local-source-build",
+      "postgresVersion": 18,
+      "forcedRlsTables": 30,
+      "ports": [
+        {
+          "service": "api",
+          "port": 4420,
+          "protocol": "http"
+        },
+        {
+          "service": "admin",
+          "port": 3197,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5443,
+          "protocol": "tcp"
+        }
+      ]
+    },
+    {
+      "name": "archway-connections-swift",
+      "category": "sdk-distribution",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": "0.1.0",
+      "url": "https://github.com/Archway-AI/archway-connections-swift",
+      "quickstartUrl": "https://github.com/Archway-AI/archway-connections-swift#readme",
+      "startupMode": "library",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": "context-relay",
+      "category": "tooling",
+      "visibility": "public",
+      "license": "MIT",
+      "latestRelease": null,
+      "url": "https://github.com/Archway-AI/context-relay",
+      "quickstartUrl": "https://github.com/Archway-AI/context-relay#readme",
+      "startupMode": "cli",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    },
+    {
+      "name": ".github",
+      "category": "org-meta",
+      "visibility": "public",
+      "license": "Apache-2.0",
+      "latestRelease": null,
+      "url": "https://github.com/Archway-AI/.github",
+      "quickstartUrl": "https://github.com/Archway-AI/.github#readme",
+      "startupMode": "demo-and-actions",
+      "postgresVersion": null,
+      "forcedRlsTables": null,
+      "ports": []
+    }
+  ],
+  "privateCompanions": [
+    {
+      "name": "archway-subscriptions",
+      "visibility": "private",
+      "role": "Recurring billing, retention workflows, and subscription lifecycle management"
+    },
+    {
+      "name": "archway-campaigns",
+      "visibility": "private",
+      "role": "Email and SMS broadcast campaigns, A/B testing, and throttled fan-out"
+    },
+    {
+      "name": "archway-attribution",
+      "visibility": "private",
+      "role": "Multi-touch attribution models and marketing spend reporting"
+    },
+    {
+      "name": "archway-helpdesk",
+      "visibility": "private",
+      "role": "Customer support inbox, voice routing, and governed agent replies"
+    },
+    {
+      "name": "archway-console",
+      "visibility": "private",
+      "role": "Managed cloud control plane, store provisioning, and organization SSO"
+    },
+    {
+      "name": "archway-storefront-astro",
+      "visibility": "private",
+      "role": "Managed Astro storefront templates and hosted domain routing"
+    }
+  ],
+  "npmPackages": [
+    {
+      "name": "@archwayai/action-ledger",
+      "version": "0.2.1",
+      "repository": "archway-action-ledger",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/action-ledger"
+    },
+    {
+      "name": "@archwayai/action-ledger-core",
+      "version": "0.2.1",
+      "repository": "archway-action-ledger",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/action-ledger-core"
+    },
+    {
+      "name": "@archwayai/action-ledger-server",
+      "version": "0.2.1",
+      "repository": "archway-action-ledger",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/action-ledger-server"
+    },
+    {
+      "name": "@archwayai/ui",
+      "version": "0.15.1",
+      "repository": "archway-ui",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/ui"
+    },
+    {
+      "name": "@archwayai/cms-core",
+      "version": "1.1.1",
+      "repository": "archway-content",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/cms-core"
+    },
+    {
+      "name": "@archwayai/docs-ui",
+      "version": "1.3.0",
+      "repository": "archway-content",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/docs-ui"
+    },
+    {
+      "name": "@archwayai/mdx-blocks",
+      "version": "1.0.1",
+      "repository": "archway-content",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/mdx-blocks"
+    },
+    {
+      "name": "@archwayai/cms-mcp",
+      "version": "1.0.1",
+      "repository": "archway-content",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/cms-mcp"
+    },
+    {
+      "name": "@archwayai/pixel",
+      "version": "3.1.1",
+      "repository": "archway-pixel",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/pixel"
+    },
+    {
+      "name": "@archwayai/cmp",
+      "version": "1.0.0",
+      "repository": "archway-pixel",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/cmp"
+    },
+    {
+      "name": "@archwayai/host-kit",
+      "version": "0.3.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/host-kit"
+    },
+    {
+      "name": "@archwayai/workflow-kit",
+      "version": "0.1.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/workflow-kit"
+    },
+    {
+      "name": "@archwayai/sender-port",
+      "version": "0.3.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/sender-port"
+    },
+    {
+      "name": "@archwayai/pg-scope",
+      "version": "0.1.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/pg-scope"
+    },
+    {
+      "name": "@archwayai/config-kit",
+      "version": "0.2.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/config-kit"
+    },
+    {
+      "name": "@archwayai/console-kit",
+      "version": "0.2.1",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/console-kit"
+    },
+    {
+      "name": "@archwayai/migration-kit",
+      "version": "0.1.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/migration-kit"
+    },
+    {
+      "name": "@archwayai/shadow-sink",
+      "version": "0.1.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/shadow-sink"
+    },
+    {
+      "name": "@archwayai/block-ast",
+      "version": "0.1.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/block-ast"
+    },
+    {
+      "name": "@archwayai/app-cli",
+      "version": "0.1.0",
+      "repository": "archway-growth-kit",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/app-cli"
+    },
+    {
+      "name": "@archwayai/connections-spec",
+      "version": "0.3.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-spec"
+    },
+    {
+      "name": "@archwayai/connections-sdk",
+      "version": "0.3.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-sdk"
+    },
+    {
+      "name": "@archwayai/connections-destinations",
+      "version": "0.3.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-destinations"
+    },
+    {
+      "name": "@archwayai/connections-node",
+      "version": "0.2.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-node"
+    },
+    {
+      "name": "@archwayai/connections-mcp",
+      "version": "0.2.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-mcp"
+    },
+    {
+      "name": "@archwayai/connections-cdp",
+      "version": "0.1.1",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-cdp"
+    },
+    {
+      "name": "@archwayai/connections-links",
+      "version": "0.1.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-links"
+    },
+    {
+      "name": "@archwayai/connections-react-native",
+      "version": "0.1.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-react-native"
+    },
+    {
+      "name": "@archwayai/connections-web",
+      "version": "0.1.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-web"
+    },
+    {
+      "name": "@archwayai/connections-studio",
+      "version": "0.1.0",
+      "repository": "archway-connections",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/connections-studio"
+    },
+    {
+      "name": "@archwayai/convert-config",
+      "version": "0.1.0",
+      "repository": "archway-convert",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/convert-config"
+    },
+    {
+      "name": "@archwayai/convert-db",
+      "version": "0.1.0",
+      "repository": "archway-convert",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/convert-db"
+    },
+    {
+      "name": "@archwayai/convert-landing-pages",
+      "version": "0.1.0",
+      "repository": "archway-convert",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/convert-landing-pages"
+    },
+    {
+      "name": "@archwayai/convert-rules-engine",
+      "version": "0.1.0",
+      "repository": "archway-convert",
+      "license": "Apache-2.0",
+      "registryUrl": "https://www.npmjs.com/package/@archwayai/convert-rules-engine"
+    }
+  ]
+}

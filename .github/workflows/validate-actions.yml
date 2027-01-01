@@ -45,6 +45,30 @@ jobs:
       - name: Run ci-policy-check unit tests
         run: python3 -B -m unittest discover -s actions/ci-policy-check -p 'test_*.py' -v
 
+  verify-profile-and-demo:
+    name: Verify profile catalog and order-flow demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Verify catalog.json and profile README parity
+        run: node scripts/verify-profile.mjs
+
+      - name: Run Growth OS order-flow demo unit tests
+        run: node --test demos/growth-os-order-flow/demo.test.mjs
+
+      - name: Execute self-contained Growth OS order-flow demo
+        run: node demos/growth-os-order-flow/demo.mjs --self-contained
+
   smoke-composite-actions:
     name: Smoke-test composite setup actions
     runs-on: ubuntu-24.04
