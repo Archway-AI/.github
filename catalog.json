@@ -8,7 +8,7 @@
       "category": "growth-os",
       "visibility": "public",
       "license": "Apache-2.0",
-      "latestRelease": "v0.1.0-beta.6",
+      "latestRelease": "v0.1.0-beta.12",
       "url": "https://github.com/Archway-AI/archway-commerce",
       "quickstartUrl": "https://github.com/Archway-AI/archway-commerce#readme",
       "startupMode": "prebuilt-images",
@@ -37,7 +37,7 @@
       "quickstartUrl": "https://github.com/Archway-AI/archway-crm#readme",
       "startupMode": "local-source-build",
       "postgresVersion": 18,
-      "forcedRlsTables": 94,
+      "forcedRlsTables": 102,
       "ports": [
         {
           "service": "api",
