@@ -37,7 +37,7 @@
       "quickstartUrl": "https://github.com/Archway-AI/archway-crm#readme",
       "startupMode": "local-source-build",
       "postgresVersion": 18,
-      "forcedRlsTables": 102,
+      "forcedRlsTables": 103,
       "ports": [
         {
           "service": "api",
