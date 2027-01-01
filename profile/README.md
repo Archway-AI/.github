@@ -13,7 +13,7 @@ git clone https://github.com/Archway-AI/.github.git
 node .github/demos/growth-os-order-flow/demo.mjs
 ```
 
-This script is a self-contained local reference simulation and does not call live Docker Compose stacks. To run a real live end-to-end transaction against Docker and PostgreSQL 18, boot [Archway Commerce](https://github.com/Archway-AI/archway-commerce) ([`v0.1.0-beta.12`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12)) with `./scripts/quickstart.sh --prebuilt` and run `node examples/tour.ts --strict --refund`.
+This script is a self-contained local reference simulation and does not call live Docker Compose stacks. To run a real live end-to-end transaction against Docker and PostgreSQL 18, boot [Archway Commerce](https://github.com/Archway-AI/archway-commerce) ([`v0.1.0-beta.12`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12)) with `./scripts/quickstart.sh --prebuilt`, then run `node examples/tour.ts` (zero-key walkthrough) or `ARCHWAY_OWNER_KEY=<cmk_demo_owner_key_from_quickstart> node examples/tour.ts --strict --refund` using the local `cmk_...` demo owner key printed by quickstart.
 
 ---
 
@@ -100,14 +100,18 @@ Startup times depend on whether a repository pulls prebuilt images or binaries, 
 
 #### Archway Commerce (`v0.1.0-beta.12` prebuilt multi-arch GHCR images)
 
-Boot a seeded store from anonymously verified `linux/amd64` and `linux/arm64` GHCR images (`ghcr.io/archway-ai/archway-commerce:0.1.0-beta.12` and `ghcr.io/archway-ai/archway-commerce-admin:0.1.0-beta.12`, [`v0.1.0-beta.12` release](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12)). Verified in the release notes on Apple Silicon at 21.2 seconds for `./scripts/quickstart.sh --prebuilt`, with `node examples/tour.ts --strict --refund` completing in 1.6 seconds cold and 560 ms warm (`ARCHWAY_ALLOW_LIVE_PAYMENTS=0` by default). Cold image downloads take longer depending on your connection. Also ships `@archway/commerce-cli` (`doctor --demo --json`), `@archway-ai/mcp`, 3 runnable example apps (`examples/shopify-app-webhook-loop`, `examples/shopify-import-rehearsal`, `examples/storefront-to-refund`), and 3 public reference conformance suites (`conformance/reference/`). See the [Archway Commerce quickstart](https://github.com/Archway-AI/archway-commerce#readme), the [auto-generated compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries; Admin GraphQL `370` implemented, `85` conditional), and [bounded Shopify exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md).
+Boot a seeded store from anonymously verified `linux/amd64` and `linux/arm64` GHCR images (`ghcr.io/archway-ai/archway-commerce:0.1.0-beta.12` and `ghcr.io/archway-ai/archway-commerce-admin:0.1.0-beta.12`, [`v0.1.0-beta.12` release](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12)). Verified in the release notes on Apple Silicon at 21.2 seconds for `./scripts/quickstart.sh --prebuilt`, with `ARCHWAY_OWNER_KEY=<cmk_...> node examples/tour.ts --strict --refund` completing in 1.6 seconds cold and 560 ms warm (`ARCHWAY_ALLOW_LIVE_PAYMENTS=0` by default; run `node examples/tour.ts` for the zero-key walkthrough or pass the local `cmk_...` demo owner key printed once by quickstart for strict Admin verification and cleanup refund, with zero external payment provider credentials required). Cold image downloads take longer depending on your connection. Also ships `@archway/commerce-cli` (`doctor --demo --json`), `@archway-ai/mcp`, 3 runnable example apps (`examples/shopify-app-webhook-loop`, `examples/shopify-import-rehearsal`, `examples/storefront-to-refund`), and 3 public reference conformance suites (`conformance/reference/`). See the [Archway Commerce quickstart](https://github.com/Archway-AI/archway-commerce#readme), the [auto-generated compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries; Admin GraphQL `370` implemented, `85` conditional), and [bounded Shopify exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md).
 
 ```bash
 git clone https://github.com/Archway-AI/archway-commerce.git
 cd archway-commerce
 ./scripts/quickstart.sh --prebuilt
-export ARCHWAY_OWNER_KEY=<cmk_... printed by quickstart>
-node examples/tour.ts --strict --refund
+
+# Zero-key end-to-end checkout walkthrough (zero credentials required)
+node examples/tour.ts
+
+# Strict Admin-verified checkout + cleanup refund (uses the local cmk_... demo owner key printed by quickstart)
+ARCHWAY_OWNER_KEY=<cmk_demo_owner_key_from_quickstart> node examples/tour.ts --strict --refund
 ```
 
 #### Archway Data (`v0.3.0` native binary)
