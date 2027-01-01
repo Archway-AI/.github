@@ -1,0 +1,419 @@
+#!/usr/bin/env node
+/**
+ * Fail-closed verifier for catalog.json, profile/README.md, and demos/growth-os-order-flow/README.md.
+ * Zero external dependencies. Requires Node 24+.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "..");
+
+const CATALOG_PATH = path.join(REPO_ROOT, "catalog.json");
+const PROFILE_README_PATH = path.join(REPO_ROOT, "profile", "README.md");
+const DEMO_README_PATH = path.join(REPO_ROOT, "demos", "growth-os-order-flow", "README.md");
+
+const FORBIDDEN_PATTERNS = [
+  { label: "em dash", re: /\u2014/g },
+  { label: "en dash", re: /\u2013/g },
+  { label: "local macOS path", re: /\/Users\/[A-Za-z0-9._-]+/g },
+  { label: "local Linux home path", re: /\/home\/[A-Za-z0-9._-]+/g },
+  { label: "file URI", re: /file:\/\//gi },
+  { label: "Windows user path", re: /C:\\Users\\[A-Za-z0-9._-]+/g },
+  { label: "Tailscale hostname", re: /[A-Za-z0-9-]+\.ts\.net\b/gi },
+  { label: "internal workbench hostname", re: /\baai-workbench-[A-Za-z0-9-]+\b/gi },
+  { label: "internal host alias", re: /\bmac-mini-m\d+\b/gi },
+  { label: "internal ticket key", re: /\b(?:ARC|MAR)-\d+\b/g },
+  { label: "GitHub token prefix", re: /\bgh[pousr]_[A-Za-z0-9]{10,}\b/g },
+  { label: "live Stripe key prefix", re: /\bsk_live_[A-Za-z0-9]{10,}\b/g },
+  { label: "Slack token prefix", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g },
+  { label: "unfinished placeholder", re: /\b(?:TODO|FIXME|TBD)\b/g },
+];
+
+const errors = [];
+
+function fail(msg) {
+  errors.push(msg);
+}
+
+function readUtf8(filePath) {
+  if (!fs.existsSync(filePath)) {
+    fail(`Missing required file: ${path.relative(REPO_ROOT, filePath)}`);
+    return null;
+  }
+  return fs.readFileSync(filePath, "utf8");
+}
+
+function verifyCatalog(catalog) {
+  if (!catalog || typeof catalog !== "object") {
+    fail("catalog.json must be a JSON object");
+    return;
+  }
+  if (catalog.organization !== "Archway-AI") {
+    fail(`catalog.json organization must be "Archway-AI", got ${JSON.stringify(catalog.organization)}`);
+  }
+
+  const repos = catalog.publicRepositories;
+  if (!Array.isArray(repos) || repos.length === 0) {
+    fail("catalog.json publicRepositories must be a non-empty array");
+    return;
+  }
+
+  const repoByName = new Map();
+  const portOwners = new Map();
+
+  for (const repo of repos) {
+    if (!repo || typeof repo.name !== "string" || repo.name.length === 0) {
+      fail("catalog.json contains a repository entry with a missing name");
+      continue;
+    }
+    if (repoByName.has(repo.name)) {
+      fail(`catalog.json contains duplicate repository entry: ${repo.name}`);
+      continue;
+    }
+    repoByName.set(repo.name, repo);
+
+    if (repo.visibility !== "public") {
+      fail(`catalog.json repository ${repo.name} must have visibility "public"`);
+    }
+    if (typeof repo.license !== "string" || repo.license.length === 0) {
+      fail(`catalog.json repository ${repo.name} must specify an SPDX license`);
+    }
+    const expectedUrl = `https://github.com/Archway-AI/${repo.name}`;
+    if (repo.url !== expectedUrl) {
+      fail(`catalog.json repository ${repo.name} url must be ${expectedUrl}, got ${repo.url}`);
+    }
+    if (!Array.isArray(repo.ports)) {
+      fail(`catalog.json repository ${repo.name} ports must be an array`);
+      continue;
+    }
+    for (const entry of repo.ports) {
+      if (!Number.isInteger(entry.port) || entry.port < 1 || entry.port > 65535) {
+        fail(`catalog.json repository ${repo.name} service ${entry.service} has invalid port ${entry.port}`);
+        continue;
+      }
+      const owner = `${repo.name}:${entry.service}`;
+      if (portOwners.has(entry.port)) {
+        fail(`Host port collision on ${entry.port}: ${portOwners.get(entry.port)} conflicts with ${owner}`);
+      } else {
+        portOwners.set(entry.port, owner);
+      }
+    }
+  }
+
+  const growthOsRepos = repos.filter((r) => r.category === "growth-os");
+  if (growthOsRepos.length !== 13) {
+    fail(`catalog.json must list 13 core growth-os repositories, found ${growthOsRepos.length}`);
+  }
+  for (const requiredExtra of ["archway-connections-swift", "context-relay", ".github"]) {
+    if (!repoByName.has(requiredExtra)) {
+      fail(`catalog.json publicRepositories is missing ${requiredExtra}`);
+    }
+  }
+
+  if (!Array.isArray(catalog.privateCompanions) || catalog.privateCompanions.length < 6) {
+    fail("catalog.json privateCompanions must list the private Cloud and Enterprise companions");
+  } else {
+    for (const companion of catalog.privateCompanions) {
+      if (companion.visibility !== "private") {
+        fail(`catalog.json privateCompanions entry ${companion.name} must have visibility "private"`);
+      }
+    }
+  }
+
+  const packages = catalog.npmPackages;
+  if (!Array.isArray(packages) || packages.length !== 34) {
+    fail(`catalog.json npmPackages must list exactly 34 packages, found ${Array.isArray(packages) ? packages.length : "non-array"}`);
+    return { repoByName, portOwners };
+  }
+
+  const seenPackages = new Set();
+  for (const pkg of packages) {
+    if (typeof pkg.name !== "string" || !pkg.name.startsWith("@archwayai/")) {
+      fail(`catalog.json npmPackages contains invalid package name: ${pkg.name}`);
+      continue;
+    }
+    if (seenPackages.has(pkg.name)) {
+      fail(`catalog.json npmPackages contains duplicate package: ${pkg.name}`);
+      continue;
+    }
+    seenPackages.add(pkg.name);
+
+    if (!repoByName.has(pkg.repository)) {
+      fail(`catalog.json package ${pkg.name} references unknown repository ${pkg.repository}`);
+    }
+    if (typeof pkg.version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version)) {
+      fail(`catalog.json package ${pkg.name} has invalid semver version ${pkg.version}`);
+    }
+    const expectedRegistryUrl = `https://www.npmjs.com/package/${pkg.name}`;
+    if (pkg.registryUrl !== expectedRegistryUrl) {
+      fail(`catalog.json package ${pkg.name} registryUrl must be ${expectedRegistryUrl}`);
+    }
+  }
+
+  return { repoByName, portOwners };
+}
+
+function extractMarkdownLinks(markdown) {
+  const links = [];
+  const mdLinkRe = /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  let match;
+  while ((match = mdLinkRe.exec(markdown)) !== null) {
+    links.push(match[1]);
+  }
+  const htmlHrefRe = /\b(?:href|src)="([^"]+)"/g;
+  while ((match = htmlHrefRe.exec(markdown)) !== null) {
+    links.push(match[1]);
+  }
+  return links;
+}
+
+function verifyLinksAndHygiene(filePath, content) {
+  const relFile = path.relative(REPO_ROOT, filePath);
+  for (const rule of FORBIDDEN_PATTERNS) {
+    const matches = content.match(rule.re);
+    if (matches && matches.length > 0) {
+      fail(`${relFile}: contains forbidden ${rule.label} (${JSON.stringify(matches[0])})`);
+    }
+  }
+
+  const baseDir = path.dirname(filePath);
+  const selfRepoPrefix = /^https:\/\/github\.com\/Archway-AI\/\.github\/(?:blob|tree)\/main\/([^#?]+)/;
+  for (const rawTarget of extractMarkdownLinks(content)) {
+    const target = rawTarget.trim();
+    if (!target || target.startsWith("#") || target.startsWith("mailto:")) {
+      continue;
+    }
+
+    const selfMatch = selfRepoPrefix.exec(target);
+    if (selfMatch) {
+      const repoRelPath = decodeURIComponent(selfMatch[1]);
+      const absTarget = path.resolve(REPO_ROOT, repoRelPath);
+      if (!absTarget.startsWith(REPO_ROOT) || !fs.existsSync(absTarget)) {
+        fail(`${relFile}: self-repo GitHub link does not exist on disk: ${target}`);
+      }
+      continue;
+    }
+
+    if (/^https?:\/\//i.test(target)) {
+      continue;
+    }
+
+    const cleanRelative = target.split("#")[0].split("?")[0];
+    if (!cleanRelative) {
+      continue;
+    }
+    const resolved = path.resolve(baseDir, decodeURIComponent(cleanRelative));
+    if (!resolved.startsWith(REPO_ROOT) || !fs.existsSync(resolved)) {
+      fail(`${relFile}: broken relative path: ${target}`);
+    }
+  }
+}
+
+function verifyProfileAgainstCatalog(profileMd, catalog, repoByName) {
+  // 1. Every public repo in catalog.json must be linked in profile/README.md
+  for (const repo of catalog.publicRepositories) {
+    if (!profileMd.includes(repo.url)) {
+      fail(`profile/README.md is missing repository URL ${repo.url}`);
+    }
+  }
+
+  // 2. Every release tag or download link in profile/README.md must match catalog.json latestRelease
+  const releaseLinkRe =
+    /https:\/\/github\.com\/Archway-AI\/([A-Za-z0-9._-]+)\/releases\/(tag|download)\/([^/\s)]+)(?:\/([^\s)]+))?/g;
+  let relMatch;
+  let releaseLinksChecked = 0;
+  while ((relMatch = releaseLinkRe.exec(profileMd)) !== null) {
+    releaseLinksChecked += 1;
+    const [, repoName, kind, tag, assetName] = relMatch;
+    const repo = repoByName.get(repoName);
+    if (!repo) {
+      fail(`profile/README.md references release for unlisted repo ${repoName}`);
+      continue;
+    }
+    if (repo.latestRelease !== tag) {
+      fail(
+        `profile/README.md release link for ${repoName} uses ${tag}, expected ${repo.latestRelease} from catalog.json`,
+      );
+    }
+    if (kind === "download" && assetName && !assetName.includes(repo.latestRelease)) {
+      fail(
+        `profile/README.md download asset ${assetName} for ${repoName} does not match release ${repo.latestRelease}`,
+      );
+    }
+  }
+  if (releaseLinksChecked === 0) {
+    fail("profile/README.md must include at least one verified release link");
+  }
+
+  const dataRepo = repoByName.get("archway-data");
+  if (dataRepo && dataRepo.latestRelease) {
+    const dataHeadingRe = /^####\s+Archway Data\s+\(`([^`]+)`\s+native binary\)/m;
+    const headingMatch = dataHeadingRe.exec(profileMd);
+    if (!headingMatch) {
+      fail("profile/README.md is missing the Archway Data native binary heading with version tag");
+    } else if (headingMatch[1] !== dataRepo.latestRelease) {
+      fail(
+        `profile/README.md Archway Data heading uses ${headingMatch[1]}, expected ${dataRepo.latestRelease} from catalog.json`,
+      );
+    }
+  }
+
+  // 3. Every @archwayai/* package row in profile/README.md must match catalog.json 1-to-1
+  const pkgSectionMatch = /## Live public packages[^\n]*\n([\s\S]*?)(?:\n---\n|\n## |$)/.exec(profileMd);
+  if (!pkgSectionMatch) {
+    fail("profile/README.md is missing the '## Live public packages' section");
+  } else {
+    const pkgSection = pkgSectionMatch[1];
+    const rowRe =
+      /^\|\s*\[`(@archwayai\/[a-z0-9-]+)`\]\((https:\/\/www\.npmjs\.com\/package\/@archwayai\/[a-z0-9-]+)\)\s*\|\s*`([^`]+)`\s*\|\s*\[`([A-Za-z0-9._-]+)`\]\((https:\/\/github\.com\/Archway-AI\/[A-Za-z0-9._-]+)\)\s*\|/gm;
+    const seenInReadme = new Map();
+    let rowMatch;
+    while ((rowMatch = rowRe.exec(pkgSection)) !== null) {
+      const [, pkgName, npmUrl, version, repoName, repoUrl] = rowMatch;
+      if (seenInReadme.has(pkgName)) {
+        fail(`profile/README.md lists duplicate npm package row: ${pkgName}`);
+      }
+      seenInReadme.set(pkgName, { npmUrl, version, repoName, repoUrl });
+    }
+
+    const catalogByPkg = new Map(catalog.npmPackages.map((p) => [p.name, p]));
+    for (const [pkgName, expected] of catalogByPkg.entries()) {
+      const actual = seenInReadme.get(pkgName);
+      if (!actual) {
+        fail(`profile/README.md Live public packages table is missing ${pkgName}`);
+        continue;
+      }
+      if (actual.version !== expected.version) {
+        fail(
+          `profile/README.md lists ${pkgName} at ${actual.version}, expected ${expected.version} from catalog.json`,
+        );
+      }
+      if (actual.repoName !== expected.repository) {
+        fail(
+          `profile/README.md lists ${pkgName} under repo ${actual.repoName}, expected ${expected.repository}`,
+        );
+      }
+      if (actual.npmUrl !== expected.registryUrl) {
+        fail(`profile/README.md lists ${pkgName} with URL ${actual.npmUrl}, expected ${expected.registryUrl}`);
+      }
+      const expectedRepoUrl = `https://github.com/Archway-AI/${expected.repository}`;
+      if (actual.repoUrl !== expectedRepoUrl) {
+        fail(`profile/README.md lists ${pkgName} repo URL ${actual.repoUrl}, expected ${expectedRepoUrl}`);
+      }
+    }
+    for (const pkgName of seenInReadme.keys()) {
+      if (!catalogByPkg.has(pkgName)) {
+        fail(`profile/README.md lists ${pkgName} which is absent from catalog.json`);
+      }
+    }
+  }
+
+  // 4. Default local ports section must match every port in catalog.json
+  const portsSectionMatch = /## Default local ports[^\n]*\n([\s\S]*?)(?:\n---\n|\n## |$)/.exec(profileMd);
+  if (!portsSectionMatch) {
+    fail("profile/README.md is missing the '## Default local ports' section");
+  } else {
+    const portsSection = portsSectionMatch[1];
+    for (const repo of catalog.publicRepositories) {
+      if (repo.ports.length === 0) continue;
+      const lineRe = new RegExp(`^\\|[^\\n]*\\\`${repo.name.replace(".", "\\.")}\\\`[^\\n]*\\|$`, "m");
+      const lineMatch = lineRe.exec(portsSection);
+      if (!lineMatch) {
+        fail(`profile/README.md Default local ports table is missing row for ${repo.name}`);
+        continue;
+      }
+      for (const p of repo.ports) {
+        const portToken = `\`${p.port}\``;
+        if (!lineMatch[0].includes(portToken)) {
+          fail(
+            `profile/README.md Default local ports row for ${repo.name} is missing port ${portToken} (${p.service})`,
+          );
+        }
+      }
+    }
+  }
+
+  // 5. Key factual accuracy checks from Astra 6.3
+  if (/60-second/i.test(profileMd)) {
+    fail("profile/README.md must not make a universal 60-second startup claim");
+  }
+
+  const crmRepo = repoByName.get("archway-crm");
+  if (crmRepo && crmRepo.forcedRlsTables !== null) {
+    if (!profileMd.includes(`${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`)) {
+      fail(
+        `profile/README.md must state CRM's verified ${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`,
+      );
+    }
+    if (/\b91 forced\b/i.test(profileMd)) {
+      fail("profile/README.md still contains stale CRM forced-RLS count (91)");
+    }
+  }
+
+  const compatUrl = "https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md";
+  if (!profileMd.includes(compatUrl)) {
+    fail(`profile/README.md must link ${compatUrl}`);
+  }
+
+  const topLines = profileMd.split("\n").slice(0, 50).join("\n");
+  if (!topLines.includes("demos/growth-os-order-flow")) {
+    fail("profile/README.md must link demos/growth-os-order-flow prominently within the first 50 lines");
+  }
+
+  for (const companion of catalog.privateCompanions) {
+    if (!profileMd.includes(companion.name)) {
+      fail(`profile/README.md must transparently list private companion ${companion.name}`);
+    }
+  }
+}
+
+function main() {
+  const catalogRaw = readUtf8(CATALOG_PATH);
+  const profileMd = readUtf8(PROFILE_README_PATH);
+  const demoMd = readUtf8(DEMO_README_PATH);
+
+  let catalog = null;
+  if (catalogRaw !== null) {
+    try {
+      catalog = JSON.parse(catalogRaw);
+    } catch (err) {
+      fail(`catalog.json is not valid JSON: ${err.message}`);
+    }
+  }
+
+  let catalogState = null;
+  if (catalog !== null) {
+    catalogState = verifyCatalog(catalog);
+  }
+  if (profileMd !== null) {
+    verifyLinksAndHygiene(PROFILE_README_PATH, profileMd);
+  }
+  if (demoMd !== null) {
+    verifyLinksAndHygiene(DEMO_README_PATH, demoMd);
+  }
+  if (profileMd !== null && catalog !== null && catalogState) {
+    verifyProfileAgainstCatalog(profileMd, catalog, catalogState.repoByName);
+  }
+
+  if (errors.length > 0) {
+    console.error(`verify-profile FAILED (${errors.length} error${errors.length === 1 ? "" : "s"}):`);
+    for (const err of errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+
+  const totalPorts = catalog.publicRepositories.reduce((sum, r) => sum + r.ports.length, 0);
+  console.log(
+    `verify-profile PASS: ${catalog.publicRepositories.length} public repos, ` +
+      `${catalog.privateCompanions.length} private companions disclosed, ` +
+      `${catalog.npmPackages.length} npm packages verified, ` +
+      `${totalPorts} unique host ports (0 collisions), ` +
+      `0 broken links, 0 hygiene violations.`,
+  );
+}
+
+main();
