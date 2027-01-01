@@ -248,6 +248,52 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     fail("profile/README.md must include at least one verified release link");
   }
 
+  const commerceRepo = repoByName.get("archway-commerce");
+  if (commerceRepo && commerceRepo.latestRelease) {
+    const commerceHeadingRe = /^####\s+Archway Commerce\s+\(`([^`]+)`\s+prebuilt multi-arch GHCR images\)/m;
+    const headingMatch = commerceHeadingRe.exec(profileMd);
+    if (!headingMatch) {
+      fail("profile/README.md is missing the Archway Commerce prebuilt GHCR heading with version tag");
+    } else if (headingMatch[1] !== commerceRepo.latestRelease) {
+      fail(
+        `profile/README.md Archway Commerce heading uses ${headingMatch[1]}, expected ${commerceRepo.latestRelease} from catalog.json`,
+      );
+    }
+
+    const commerceReleaseUrl = `https://github.com/Archway-AI/archway-commerce/releases/tag/${commerceRepo.latestRelease}`;
+    if (!profileMd.includes(commerceReleaseUrl)) {
+      fail(`profile/README.md must link Archway Commerce release ${commerceReleaseUrl}`);
+    }
+
+    const expectedImageTag = commerceRepo.latestRelease.replace(/^v/, "");
+    for (const image of ["archway-commerce", "archway-commerce-admin"]) {
+      const expectedRef = `ghcr.io/archway-ai/${image}:${expectedImageTag}`;
+      if (!profileMd.includes(expectedRef)) {
+        fail(`profile/README.md must reference ${expectedRef} matching catalog.json`);
+      }
+    }
+
+    const commerceBetaRe = /\bv0\.1\.0-beta\.(\d+)\b/g;
+    let betaMatch;
+    while ((betaMatch = commerceBetaRe.exec(profileMd)) !== null) {
+      if (betaMatch[0] !== commerceRepo.latestRelease) {
+        fail(
+          `profile/README.md contains stale Archway Commerce beta tag ${betaMatch[0]}, expected ${commerceRepo.latestRelease} from catalog.json`,
+        );
+      }
+    }
+
+    const commerceImageRe = /ghcr\.io\/archway-ai\/archway-commerce(?:-admin)?:(0\.1\.0-beta\.\d+)/g;
+    let imgMatch;
+    while ((imgMatch = commerceImageRe.exec(profileMd)) !== null) {
+      if (imgMatch[1] !== expectedImageTag) {
+        fail(
+          `profile/README.md references stale Commerce image tag ${imgMatch[1]}, expected ${expectedImageTag} from catalog.json`,
+        );
+      }
+    }
+  }
+
   const dataRepo = repoByName.get("archway-data");
   if (dataRepo && dataRepo.latestRelease) {
     const dataHeadingRe = /^####\s+Archway Data\s+\(`([^`]+)`\s+native binary\)/m;
@@ -357,14 +403,31 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
         `profile/README.md must state CRM's verified ${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`,
       );
     }
-    if (/\b(?:91|93) forced\b/i.test(profileMd)) {
-      fail("profile/README.md still contains stale CRM forced-RLS count (91 or 93)");
+    const staleCrmCounts = new Set([91, 93, 94]);
+    const forcedCountRe = /\b(\d+) forced(?: PostgreSQL 18)? RLS tables\b/gi;
+    let forcedMatch;
+    while ((forcedMatch = forcedCountRe.exec(profileMd)) !== null) {
+      const count = Number.parseInt(forcedMatch[1], 10);
+      if (staleCrmCounts.has(count)) {
+        fail(
+          `profile/README.md still contains stale CRM forced-RLS count (${count}), expected ${crmRepo.forcedRlsTables}`,
+        );
+      }
     }
   }
 
   const compatUrl = "https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md";
   if (!profileMd.includes(compatUrl)) {
     fail(`profile/README.md must link ${compatUrl}`);
+  }
+  const compatMatrixUrl = "https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md";
+  if (!profileMd.includes(compatMatrixUrl)) {
+    fail(`profile/README.md must link ${compatMatrixUrl}`);
+  }
+
+  const demoLiveMatches = profileMd.match(/\.\/scripts\/demo-live\.sh/g) ?? [];
+  if (demoLiveMatches.length < 2) {
+    fail("profile/README.md must document ./scripts/demo-live.sh for both Archway Reviews and Archway Convert");
   }
 
   const topLines = profileMd.split("\n").slice(0, 50).join("\n");
