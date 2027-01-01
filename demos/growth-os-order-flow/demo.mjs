@@ -1026,10 +1026,15 @@ function printHumanSummary(result) {
   console.log(`   Receipt chain: ${result.ledger.receiptChain.count} receipts, receipt_chain_valid=${result.ledger.receiptChain.ok}, head=${result.ledger.receiptChain.headHash.slice(0, 16)}...`);
   console.log("");
   console.log(`Completed all 4 simulated stages in ${result.elapsedMs} ms.`);
-  console.log("For a live transaction against Docker and PostgreSQL 18, run Archway-AI/archway-commerce:");
+  console.log("For a live transaction against Docker and PostgreSQL 18, run Archway-AI/archway-commerce (v0.1.0-beta.12):");
+  console.log("  git clone --depth 1 --branch v0.1.0-beta.12 https://github.com/Archway-AI/archway-commerce.git");
+  console.log("  cd archway-commerce");
   console.log("  ./scripts/quickstart.sh --prebuilt");
-  console.log("  export ARCHWAY_OWNER_KEY=<cmk_... printed by quickstart>");
-  console.log("  node examples/tour.ts --strict");
+  console.log("  printf 'Paste the local demo owner key printed above and press Enter\\n'");
+  console.log("  IFS= read -rs ARCHWAY_OWNER_KEY </dev/tty");
+  console.log("  export ARCHWAY_OWNER_KEY");
+  console.log("  node examples/tour.ts --strict --refund");
+  console.log("  # Zero-key alternative (creates a non-refunded demo order): node examples/tour.ts");
 }
 
 function parseCliArgs(argv) {
@@ -1041,7 +1046,7 @@ function parseCliArgs(argv) {
       // Compatibility alias; the script always runs as a local reference simulation.
     } else if (arg === "--live") {
       throw new Error(
-        "Unsupported flag: --live. This script is a self-contained local reference simulation and does not speak live product HTTP routes. For a live transaction against Docker and PostgreSQL 18, run ./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict in Archway-AI/archway-commerce.",
+        "Unsupported flag: --live. This script is a self-contained local reference simulation and does not speak live product HTTP routes. For a live transaction against Docker and PostgreSQL 18, run ./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict --refund in Archway-AI/archway-commerce.",
       );
     } else if (arg === "--json") {
       json = true;
@@ -1068,7 +1073,7 @@ async function main() {
     console.log("  --help, -h        Prints this help text.");
     console.log("");
     console.log("For a real live transaction against Docker and PostgreSQL 18, run");
-    console.log("./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict");
+    console.log("./scripts/quickstart.sh --prebuilt and node examples/tour.ts --strict --refund");
     console.log("in https://github.com/Archway-AI/archway-commerce.");
     return;
   }

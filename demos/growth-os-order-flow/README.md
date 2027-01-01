@@ -9,29 +9,38 @@ The script starts four local loopback HTTP reference servers to model how Commer
 ## Run the local reference simulation
 
 ```bash
-git clone https://github.com/Archway-AI/.github.git
-node .github/demos/growth-os-order-flow/demo.mjs
+git clone https://github.com/Archway-AI/.github.git archway-reference-demo
+node archway-reference-demo/demos/growth-os-order-flow/demo.mjs
 ```
 
 Pass `--json` to print every simulated HTTP payload, consent routing decision, warrant claim, and SHA-256 receipt record. The legacy `--self-contained` flag stays accepted as a compatibility alias for this default simulation mode.
 
 ```bash
-node .github/demos/growth-os-order-flow/demo.mjs --json
+node archway-reference-demo/demos/growth-os-order-flow/demo.mjs --json
 ```
 
 ## Run a real live transaction with Archway Commerce
 
-For a real end-to-end transaction against Docker and PostgreSQL 18, run [Archway Commerce](https://github.com/Archway-AI/archway-commerce) with its strict checkout tour.
+For a real end-to-end transaction against Docker and PostgreSQL 18, run [Archway Commerce](https://github.com/Archway-AI/archway-commerce) (`v0.1.0-beta.12`) with its repeatable strict checkout and cleanup refund tour.
 
 ```bash
-git clone https://github.com/Archway-AI/archway-commerce.git
+git clone --depth 1 --branch v0.1.0-beta.12 \
+  https://github.com/Archway-AI/archway-commerce.git
 cd archway-commerce
 ./scripts/quickstart.sh --prebuilt
-export ARCHWAY_OWNER_KEY=<cmk_... printed by quickstart>
-node examples/tour.ts --strict
+printf 'Paste the local demo owner key printed above and press Enter\n'
+IFS= read -rs ARCHWAY_OWNER_KEY </dev/tty
+export ARCHWAY_OWNER_KEY
+node examples/tour.ts --strict --refund
 ```
 
-`./scripts/quickstart.sh --prebuilt` starts PostgreSQL 18, runs migrations and forced tenant RLS setup, seeds the store, and prints a local demo owner key. `node examples/tour.ts --strict` runs a live gift-card-funded hosted checkout and confirms that Admin GraphQL returns the created order.
+`./scripts/quickstart.sh --prebuilt` starts PostgreSQL 18, runs migrations and forced tenant RLS setup, seeds the store, and prints a local `cmk_...` demo owner key once to stdout. `node examples/tour.ts --strict --refund` runs a live gift-card-funded hosted checkout, confirms that Admin GraphQL returns the created order, and runs a cleanup refund to restore the demo state.
+
+Zero-key alternative (skips `ARCHWAY_OWNER_KEY` and Admin GraphQL refund verification; creates a non-refunded demo order):
+
+```bash
+node examples/tour.ts
+```
 
 ## What each simulated stage checks
 
