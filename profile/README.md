@@ -21,7 +21,7 @@ This script is a self-contained local reference simulation and does not call liv
 
 | | |
 |---|---|
-| [<img src="https://raw.githubusercontent.com/Archway-AI/archway-commerce/main/docs/assets/storefront-themes.png" alt="Archway Commerce starter storefront themes" width="420" />](https://github.com/Archway-AI/archway-commerce)<br />[**Archway Commerce**](https://github.com/Archway-AI/archway-commerce)<br />Self-hosted headless commerce engine ([`v0.1.0-beta.12`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12) developer beta) with an [auto-generated Shopify `2026-10` compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries), [bounded exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md), Rust and WASM functions, and 0% revenue share. | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-flows/main/docs/assets/flows-studio.png" alt="Archway Flows Studio workflow canvas" width="420" />](https://github.com/Archway-AI/archway-flows)<br />[**Archway Flows**](https://github.com/Archway-AI/archway-flows)<br />Durable automation engine on Temporal, Rust, QuickJS-NG sandbox, Flows Studio, and Action Ledger approvals. |
+| [<img src="https://raw.githubusercontent.com/Archway-AI/archway-commerce/main/docs/assets/storefront-themes.png" alt="Archway Commerce starter storefront themes" width="420" />](https://github.com/Archway-AI/archway-commerce)<br />[**Archway Commerce**](https://github.com/Archway-AI/archway-commerce)<br />Self-hosted headless commerce engine ([`v0.1.0-beta.12`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12) developer beta) with an [auto-generated Shopify `2026-10` compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries), [bounded exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md), Rust and WASM functions, and 0% revenue share. | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-flows/main/docs/assets/studio-code-editor.png" alt="Archway Flows Studio QuickJS fraud scoring and Action Ledger approval canvas" width="420" />](https://github.com/Archway-AI/archway-flows)<br />[**Archway Flows**](https://github.com/Archway-AI/archway-flows)<br />Durable automation engine on Temporal, Rust, QuickJS-NG sandbox, Flows Studio, and Action Ledger approvals. |
 | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-crm/main/docs/assets/crm-deal-room-portal.png" alt="Archway CRM interactive buyer deal-room portal" width="420" />](https://github.com/Archway-AI/archway-crm)<br />[**Archway CRM**](https://github.com/Archway-AI/archway-crm)<br />B2B AI CRM with 102 forced PostgreSQL 18 RLS tables, Rust and WASM query kernel, 94 MCP tools, and a [live deal-room portal demo](https://portals.crm.archwayai.com/q/demo). | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-connections/main/docs/assets/connections-studio.png" alt="Archway Connections Operator Studio event inspector" width="420" />](https://github.com/Archway-AI/archway-connections)<br />[**Archway Connections**](https://github.com/Archway-AI/archway-connections)<br />Self-hosted event router and composable CDP with 26 first-party destinations, 6 polyglot SDKs, and deterministic replay. |
 | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-reviews/main/docs/assets/widgets-showcase.png" alt="Archway Reviews Shadow-DOM storefront widgets" width="420" />](https://github.com/Archway-AI/archway-reviews)<br />[**Archway Reviews**](https://github.com/Archway-AI/archway-reviews)<br />Product reviews, Q&A, verified-buyer proofs, and Shadow-DOM widgets under 25 KB gzipped with zero per-order fees. | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-convert/main/docs/assets/convert-admin.png" alt="Archway Convert admin console with holdout-lift experiments" width="420" />](https://github.com/Archway-AI/archway-convert)<br />[**Archway Convert**](https://github.com/Archway-AI/archway-convert)<br />Storefront upsells and holdout-lift experiments on a Rust and WASM rules kernel and Shopify Functions under 256 KiB. |
 
@@ -125,21 +125,22 @@ Download a prebuilt single binary for macOS arm64, Linux x86_64, or Linux arm64 
 
 ```bash
 # macOS arm64 archive shown. Linux x86_64 and arm64 archives are on the v0.3.0 release page.
-mkdir -p bin &&
-curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/archway-data-v0.3.0-aarch64-apple-darwin.tar.gz &&
-curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/SHA256SUMS.txt &&
-checksum_line="$(grep -E '^[0-9a-fA-F]{64}[[:space:]]+\*?archway-data-v0\.3\.0-aarch64-apple-darwin\.tar\.gz$' SHA256SUMS.txt)" &&
-if command -v sha256sum >/dev/null 2>&1; then
-  printf '%s\n' "$checksum_line" | sha256sum -c -
-else
-  printf '%s\n' "$checksum_line" | shasum -a 256 -c -
-fi &&
-tar -xzf archway-data-v0.3.0-aarch64-apple-darwin.tar.gz -C bin
-
-git clone --depth 1 --branch v0.3.0 https://github.com/Archway-AI/archway-data.git
-cd archway-data
-../bin/archway-data validate --manifest fixtures/shopify-starter-manifest.example.json
-../bin/archway-data test-connector --spec fixtures/sources/shopify.rest.json --fixtures fixtures/shopify
+(
+  mkdir -p bin &&
+  curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/archway-data-v0.3.0-aarch64-apple-darwin.tar.gz &&
+  curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/SHA256SUMS.txt &&
+  checksum_line="$(grep -E '^[0-9a-fA-F]{64}[[:space:]]+\*?archway-data-v0\.3\.0-aarch64-apple-darwin\.tar\.gz$' SHA256SUMS.txt)" &&
+  if command -v sha256sum >/dev/null 2>&1; then
+    printf '%s\n' "$checksum_line" | sha256sum -c -
+  else
+    printf '%s\n' "$checksum_line" | shasum -a 256 -c -
+  fi &&
+  tar -xzf archway-data-v0.3.0-aarch64-apple-darwin.tar.gz -C bin &&
+  git clone --depth 1 --branch v0.3.0 https://github.com/Archway-AI/archway-data.git &&
+  cd archway-data &&
+  ../bin/archway-data validate --manifest fixtures/shopify-starter-manifest.example.json &&
+  ../bin/archway-data test-connector --spec fixtures/sources/shopify.rest.json --fixtures fixtures/shopify
+)
 ```
 
 ### Local source-build Docker Compose quickstarts
