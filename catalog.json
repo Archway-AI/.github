@@ -101,6 +101,11 @@
           "protocol": "http"
         },
         {
+          "service": "commerce-mcp",
+          "port": 4105,
+          "protocol": "http"
+        },
+        {
           "service": "postgres",
           "port": 5439,
           "protocol": "tcp"

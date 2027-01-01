@@ -125,14 +125,15 @@ Download a prebuilt single binary for macOS arm64, Linux x86_64, or Linux arm64 
 
 ```bash
 # macOS arm64 archive shown. Linux x86_64 and arm64 archives are on the v0.3.0 release page.
-mkdir -p bin
-curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/archway-data-v0.3.0-aarch64-apple-darwin.tar.gz
-curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/SHA256SUMS.txt
+mkdir -p bin &&
+curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/archway-data-v0.3.0-aarch64-apple-darwin.tar.gz &&
+curl -fsSLO https://github.com/Archway-AI/archway-data/releases/download/v0.3.0/SHA256SUMS.txt &&
+checksum_line="$(grep -E '^[0-9a-fA-F]{64}[[:space:]]+\*?archway-data-v0\.3\.0-aarch64-apple-darwin\.tar\.gz$' SHA256SUMS.txt)" &&
 if command -v sha256sum >/dev/null 2>&1; then
-  grep 'archway-data-v0.3.0-aarch64-apple-darwin\.tar\.gz$' SHA256SUMS.txt | sha256sum -c -
+  printf '%s\n' "$checksum_line" | sha256sum -c -
 else
-  grep 'archway-data-v0.3.0-aarch64-apple-darwin\.tar\.gz$' SHA256SUMS.txt | shasum -a 256 -c -
-fi
+  printf '%s\n' "$checksum_line" | shasum -a 256 -c -
+fi &&
 tar -xzf archway-data-v0.3.0-aarch64-apple-darwin.tar.gz -C bin
 
 git clone --depth 1 --branch v0.3.0 https://github.com/Archway-AI/archway-data.git
@@ -206,14 +207,14 @@ npx @archwayai/app-cli validate ./my-app
 
 ## Default local ports
 
-The 27 cataloged ports across 8 stacks in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json) use distinct default loopback bindings so those services can run side by side on one machine without conflicting with each other. CI checks [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json) with [verify-profile.mjs](https://github.com/Archway-AI/.github/blob/main/scripts/verify-profile.mjs) to prevent collisions across these 27 cataloged single-host, app, and dev-only Compose ports.
+The 28 cataloged ports across 8 stacks in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json) use distinct default loopback bindings so those services can run side by side on one machine without conflicting with each other. CI checks [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json) with [verify-profile.mjs](https://github.com/Archway-AI/.github/blob/main/scripts/verify-profile.mjs) to prevent collisions across these 28 cataloged single-host, app, and dev-only Compose ports.
 
 | Repository | Default host ports (127.0.0.1) | PostgreSQL |
 |---|---|---|
 | [`archway-commerce`](https://github.com/Archway-AI/archway-commerce) | Engine `4318`, Admin `3713` | PostgreSQL 18 (container network) |
 | [`archway-reviews`](https://github.com/Archway-AI/archway-reviews) | API `3000`, Studio `4421`, PostgreSQL `5442` | PostgreSQL 18 |
 | [`archway-convert`](https://github.com/Archway-AI/archway-convert) | API `4420`, Admin `3197`, PostgreSQL `5443` | PostgreSQL 18 |
-| [`archway-flows`](https://github.com/Archway-AI/archway-flows) | API `4101`, Studio `4102`, Temporal gRPC `7233`, Temporal UI `8233`, PostgreSQL `5439` | PostgreSQL 18 |
+| [`archway-flows`](https://github.com/Archway-AI/archway-flows) | API `4101`, Studio `4102`, Commerce MCP `4105`, Temporal gRPC `7233`, Temporal UI `8233`, PostgreSQL `5439` | PostgreSQL 18 |
 | [`archway-crm`](https://github.com/Archway-AI/archway-crm) | Single-host Compose: API `4201`, App `3020`, Portals `4321` (optional Temporal UI `8234`). Dev Compose only: PostgreSQL `5441`, Temporal gRPC `7235` | PostgreSQL 18 |
 | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | API `8787`, PostgreSQL `54418` (optional ClickHouse HTTP `18123`, Native `19000`) | PostgreSQL 18 |
 | [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | Server `4100`, Cockpit `4111`, PostgreSQL `54329` | PostgreSQL 18 Alpine |
@@ -299,7 +300,7 @@ Archway publishes 13 core Growth OS repositories plus 3 companion public reposit
 | Repository | Focus |
 |---|---|
 | [`archway-commerce`](https://github.com/Archway-AI/archway-commerce) | Self-hosted headless commerce engine ([`v0.1.0-beta.12`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.12) developer beta, `ARCHWAY_ALLOW_LIVE_PAYMENTS=0` by default), hosted checkout, merchant admin, `@archway/commerce-cli`, `@archway-ai/mcp`, [auto-generated Shopify `2026-10` compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries; Admin GraphQL `370` implemented, `85` conditional), Rust and WASM functions, GitHub-repo apps, 3 public reference conformance suites, 3 runnable example apps, 7 Storefront cart + 23 Customer Account fixtures (`111` Storefront with optional companion oracle), 231 forced RLS tables, and 0% revenue share. [Bounded exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md) omit Liquid themes, Shop Pay, Shopify POS, and legacy REST parity. |
-| [`archway-crm`](https://github.com/Archway-AI/archway-crm) | Agent-driven B2B CRM (`v2.6.1` release; `main` at 102 forced PostgreSQL 18 RLS tables across migrations `0001` through `0035`, 103 tables total including `crm_schema_migrations`), Rust and WASM query kernel, Next.js 16, Astro 5 deal-room portals, and a default-deny 94-tool MCP `2025-06-18` server. |
+| [`archway-crm`](https://github.com/Archway-AI/archway-crm) | Agent-driven B2B CRM (`v2.6.1` release; `main` at 102 forced PostgreSQL 18 RLS tables across 36 migrations `0001` through `0036`, 103 tables total including `crm_schema_migrations`), Rust and WASM query kernel, Next.js 16, Astro 5 deal-room portals, and a default-deny 94-tool MCP `2025-06-18` server. |
 | [`archway-flows`](https://github.com/Archway-AI/archway-flows) | Durable, governed automation engine on Temporal, Rust, QuickJS-NG sandbox, 12 forced PostgreSQL 18 RLS tables, MCP, and Action Ledger. |
 | [`archway-data`](https://github.com/Archway-AI/archway-data) | Single-binary Rust ELT engine (`v0.3.0`), warm dlt worker pool, native REST, SQL, and CDC connectors, embedded DuckDB DAG executor, and MCP server. |
 | [`archway-kb`](https://github.com/Archway-AI/archway-kb) | Governed knowledge engine (`archway.kb.v1`), Rust CLI, MCP, and HTTP server, PostgreSQL 18 forced RLS contract, and browser Knowledge Studio. |
