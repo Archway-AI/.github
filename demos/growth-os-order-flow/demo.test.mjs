@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import http from "node:http";
+import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,19 +8,18 @@ import {
   DIGEST_DOMAINS,
   canonicalDigest,
   canonicalize,
-  probeLiveHealth,
   runOrderFlowDemo,
-  startReferenceStack,
   verifyReceiptChain,
 } from "./demo.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEMO_SCRIPT = path.join(__dirname, "demo.mjs");
 
-test("full 4-stage self-contained order flow verifies pricing, consent, approval, replay rejection, and receipt chain", async () => {
-  const result = await runOrderFlowDemo({ mode: "self-contained" });
+test("full 4-stage local reference simulation verifies pricing, consent, approval, replay rejection, and receipt chain", async () => {
+  const result = await runOrderFlowDemo();
 
-  assert.equal(result.mode, "self-contained");
+  assert.equal(result.mode, "local-reference-simulation");
+  assert.equal(result.simulated, true);
 
   // Stage 1: Commerce minor-unit pricing and Admin GraphQL readback
   assert.equal(result.commerce.confirmedOrder.subtotalCents, 7900);
@@ -42,7 +40,7 @@ test("full 4-stage self-contained order flow verifies pricing, consent, approval
   assert.equal(marketingDest?.status, "withheld");
   assert.equal(marketingDest?.reason, "missing_marketing_consent");
 
-  // Stage 3: Flows durable workflow pauses for approval then completes after warrant
+  // Stage 3: Flows workflow pauses for approval then completes after warrant
   assert.equal(result.flows.pausedRun.status, "awaiting_human_approval");
   assert.equal(result.flows.pausedRun.requiresApproval, true);
   assert.equal(result.flows.completedRun.status, "completed");
@@ -62,13 +60,13 @@ test("full 4-stage self-contained order flow verifies pricing, consent, approval
 });
 
 test("offline receipt chain verifier detects single-byte tampering in body, envelope hash, or chain linkage", async () => {
-  const result = await runOrderFlowDemo({ mode: "self-contained" });
+  const result = await runOrderFlowDemo();
   const original = result.ledger.receipts;
 
   // Baseline chain passes offline
   assert.equal(verifyReceiptChain(original).ok, true);
 
-  // Tamper one integer field inside receipt #1 body (7900 -> 7901)
+  // Tamper one integer field inside receipt #1 body (7900 to 7901)
   const mutatedBody = structuredClone(original);
   mutatedBody[0].body.amountCents = 7901;
   const bodyCheck = verifyReceiptChain(mutatedBody);
@@ -105,61 +103,27 @@ test("RFC 8785 canonical digest is key-order independent and domain separated", 
   );
 });
 
-test("live mode fails closed when any configured service fails its health probe", async () => {
-  const unhealthyServer = http.createServer((_req, res) => {
-    res.writeHead(503, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: false }));
-  });
-  await new Promise((resolve) => unhealthyServer.listen(0, "127.0.0.1", resolve));
-  const { port } = unhealthyServer.address();
-  const badUrl = `http://127.0.0.1:${port}`;
-
-  try {
-    const health = await probeLiveHealth(
-      { commerce: badUrl, connections: badUrl, flows: badUrl, ledger: badUrl },
-      1000,
-    );
-    assert.equal(health.ok, false);
-    assert.equal(health.checks.length, 4);
-    assert.ok(health.checks.every((c) => c.status === 503));
-
-    await assert.rejects(
-      () =>
-        runOrderFlowDemo({
-          mode: "live",
-          urls: { commerce: badUrl, connections: badUrl, flows: badUrl, ledger: badUrl },
-          healthTimeoutMs: 1000,
-        }),
-      (err) => err.code === "LIVE_HEALTH_FAILED",
-    );
-  } finally {
-    await new Promise((resolve) => unhealthyServer.close(resolve));
-  }
-});
-
-test("live mode succeeds end-to-end when all four endpoints pass health probes", async () => {
-  const stack = await startReferenceStack();
-  try {
-    const result = await runOrderFlowDemo({
-      mode: "live",
-      urls: stack.urls,
-      healthTimeoutMs: 2000,
-    });
-    assert.equal(result.mode, "live");
-    assert.equal(result.ledger.receiptChain.ok, true);
-    assert.equal(result.ledger.replayAttempt.rejected, true);
-  } finally {
-    await stack.close();
-  }
-});
-
-test("CLI runs in self-contained mode and emits valid JSON under --json", () => {
-  const stdout = execFileSync(process.execPath, [DEMO_SCRIPT, "--self-contained", "--json"], {
+test("CLI runs the local reference simulation by default, accepts --self-contained alias, and rejects --live", () => {
+  const defaultStdout = execFileSync(process.execPath, [DEMO_SCRIPT, "--json"], {
     encoding: "utf8",
   });
-  const parsed = JSON.parse(stdout);
-  assert.equal(parsed.mode, "self-contained");
-  assert.equal(parsed.commerce.confirmedOrder.amountDueCents, 0);
-  assert.equal(parsed.ledger.receiptChain.ok, true);
-  assert.equal(parsed.ledger.replayAttempt.rejected, true);
+  const parsedDefault = JSON.parse(defaultStdout);
+  assert.equal(parsedDefault.mode, "local-reference-simulation");
+  assert.equal(parsedDefault.simulated, true);
+  assert.equal(parsedDefault.commerce.confirmedOrder.amountDueCents, 0);
+  assert.equal(parsedDefault.ledger.receiptChain.ok, true);
+  assert.equal(parsedDefault.ledger.replayAttempt.rejected, true);
+
+  const aliasStdout = execFileSync(process.execPath, [DEMO_SCRIPT, "--self-contained", "--json"], {
+    encoding: "utf8",
+  });
+  const parsedAlias = JSON.parse(aliasStdout);
+  assert.equal(parsedAlias.mode, "local-reference-simulation");
+  assert.equal(parsedAlias.simulated, true);
+
+  const liveRun = spawnSync(process.execPath, [DEMO_SCRIPT, "--live"], {
+    encoding: "utf8",
+  });
+  assert.notEqual(liveRun.status, 0);
+  assert.match(liveRun.stderr, /Unsupported flag: --live/);
 });

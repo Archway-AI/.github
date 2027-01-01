@@ -63,11 +63,11 @@ jobs:
       - name: Verify catalog.json and profile README parity
         run: node scripts/verify-profile.mjs
 
-      - name: Run Growth OS order-flow demo unit tests
+      - name: Run Growth OS local reference simulation unit tests
         run: node --test demos/growth-os-order-flow/demo.test.mjs
 
-      - name: Execute self-contained Growth OS order-flow demo
-        run: node demos/growth-os-order-flow/demo.mjs --self-contained
+      - name: Run Growth OS local reference simulation
+        run: node demos/growth-os-order-flow/demo.mjs
 
   smoke-composite-actions:
     name: Smoke-test composite setup actions

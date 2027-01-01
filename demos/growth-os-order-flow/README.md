@@ -1,44 +1,44 @@
-# One order through the Growth OS
+# Growth OS order-flow local reference simulation
 
-This walkthrough sends one order through four Archway engines using Node 24 built-in modules and zero external dependencies.
+This script is a self-contained local reference simulation of the four-engine order, consent, approval, and receipt architecture. It uses Node 24 built-in modules on local loopback ephemeral ports with zero external dependencies, Docker containers, databases, or credentials.
 
-## Run in self-contained mode
+## Scope
 
-Self-contained mode starts four local loopback HTTP servers on ephemeral ports and finishes in under two seconds. It requires no Docker containers, databases, or API keys.
+The script starts four local loopback HTTP reference servers to model how Commerce, Connections, Flows, and Action Ledger exchange data and enforce invariants. It does not start PostgreSQL, Temporal, or the Rust workers, and it does not speak every live product HTTP route from the Docker Compose stacks.
+
+## Run the local reference simulation
 
 ```bash
 git clone https://github.com/Archway-AI/.github.git
 node .github/demos/growth-os-order-flow/demo.mjs
 ```
 
-Add `--json` to inspect every HTTP payload, consent routing decision, warrant claim, and SHA-256 receipt record.
+Pass `--json` to print every simulated HTTP payload, consent routing decision, warrant claim, and SHA-256 receipt record. The legacy `--self-contained` flag stays accepted as a compatibility alias for this default simulation mode.
 
 ```bash
-node .github/demos/growth-os-order-flow/demo.mjs --self-contained --json
+node .github/demos/growth-os-order-flow/demo.mjs --json
 ```
 
-Self-contained mode runs local loopback reference servers that implement the same HTTP wire contracts as the full Docker stacks. It does not start PostgreSQL, Temporal, or the Rust workers.
+## Run a real live transaction with Archway Commerce
 
-## Run against live Docker stacks
-
-When all four engines are running locally on their default non-colliding ports, switch to `--live`.
+For a real end-to-end transaction against Docker and PostgreSQL 18, run [Archway Commerce](https://github.com/Archway-AI/archway-commerce) with its strict checkout tour.
 
 ```bash
-COMMERCE_URL=http://127.0.0.1:4318 \
-CONNECTIONS_URL=http://127.0.0.1:8787 \
-FLOWS_URL=http://127.0.0.1:4101 \
-LEDGER_URL=http://127.0.0.1:4100 \
-node demos/growth-os-order-flow/demo.mjs --live
+git clone https://github.com/Archway-AI/archway-commerce.git
+cd archway-commerce
+./scripts/quickstart.sh --prebuilt
+export ARCHWAY_OWNER_KEY=<cmk_... printed by quickstart>
+node examples/tour.ts --strict
 ```
 
-Live mode probes `/ready` (or `/health`) on Commerce, `/healthz` on Connections, `/readyz` on Flows, and `/health` on Action Ledger before sending any mutation. If any endpoint fails its probe, the command exits with status `1` instead of falling back to local reference servers.
+`./scripts/quickstart.sh --prebuilt` starts PostgreSQL 18, runs migrations and forced tenant RLS setup, seeds the store, and prints a local demo owner key. `node examples/tour.ts --strict` runs a live gift-card-funded hosted checkout and confirms that Admin GraphQL returns the created order.
 
-## What each stage verifies
+## What each simulated stage checks
 
-1. **Archway Commerce.** Creates a cart using integer minor units (`7900` cents subtotal minus a `7900` cent gift card equals `0` cents due), confirms the hosted order, and reads the order back through Admin GraphQL at `/admin/api/2026-10/graphql.json`.
-2. **Archway Connections.** Ingests the order as an `archway.event.v1` event with `analytics` consent and Global Privacy Control enabled. The router strips marketing click IDs (`fbclid`, `gclid`), delivers the event to `warehouse_clickhouse`, and withholds delivery to `meta_capi` with reason `missing_marketing_consent`.
-3. **Archway Flows.** Starts a durable refund guardrail workflow. Because the `7900` cent refund exceeds the `5000` cent auto-refund limit, the workflow pauses in `awaiting_human_approval` instead of executing a side effect.
-4. **Archway Action Ledger.** Records `action.proposed` with an RFC 8785 canonical SHA-256 payload digest, records human approval, and mints a single-use `war_v1` HMAC-SHA256 warrant. Flows consumes the warrant once to finish the run. A simulated replay of the same warrant fails with HTTP `409` (`warrant_already_consumed`). The script then verifies the four-entry SHA-256 receipt chain offline with zero network calls.
+1. **Archway Commerce reference stage.** Creates a cart using integer minor units (`7900` cents subtotal minus a `7900` cent gift card equals `0` cents due), confirms the simulated order, and reads the order back from a simulated `/admin/api/2026-10/graphql.json` endpoint.
+2. **Archway Connections reference stage.** Ingests the order as an `archway.event.v1` event with `analytics` consent and Global Privacy Control enabled. The router strips marketing click IDs (`fbclid`, `gclid`), delivers the event to `warehouse_clickhouse`, and withholds delivery to `meta_capi` with reason `missing_marketing_consent`.
+3. **Archway Flows reference stage.** Starts a simulated refund guardrail workflow. Because the `7900` cent refund exceeds the `5000` cent auto-refund threshold, the run pauses in `awaiting_human_approval` instead of executing a side effect.
+4. **Archway Action Ledger reference stage.** Records `action.proposed` with an RFC 8785 canonical SHA-256 payload digest, records human approval, and mints a single-use `war_v1` HMAC-SHA256 warrant. The simulated Flows run consumes the warrant once to complete. Replaying the same warrant returns HTTP `409` (`warrant_already_consumed`). The script then checks the four-entry SHA-256 receipt chain offline with zero network calls.
 
 ## Run the test suite
 
@@ -46,4 +46,4 @@ Live mode probes `/ready` (or `/health`) on Commerce, `/healthz` on Connections,
 node --test demos/growth-os-order-flow/demo.test.mjs
 ```
 
-The test suite verifies the four-stage pipeline, consent withholding, single-use warrant replay rejection, offline receipt tamper detection (mutating a body byte, mutating a hash byte, or dropping a middle entry), and fail-closed live health probes.
+The test suite verifies the four-stage simulation, consent withholding, single-use warrant replay rejection, offline receipt tamper detection (mutating a body byte, mutating a hash byte, or dropping a middle entry), and CLI flag handling.
