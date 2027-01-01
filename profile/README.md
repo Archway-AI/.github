@@ -54,7 +54,7 @@ flowchart LR
   end
 
   subgraph CORE["Shared core and governance"]
-    PG[("PostgreSQL 18 FORCE RLS (PG 17 in Ledger Compose)")]
+    PG[("PostgreSQL 18 FORCE RLS")]
     WASM["Rust and WASM kernels"]
     KIT["archway-growth-kit (host, pg-scope, config, app-cli)"]
     LEDGER["archway-action-ledger (Warrants, Receipts)"]
@@ -196,7 +196,7 @@ Every flagship stack uses distinct default loopback ports so you can run multipl
 | [`archway-flows`](https://github.com/Archway-AI/archway-flows) | API `4101`, Studio `4102`, Temporal gRPC `7233`, Temporal UI `8233`, PostgreSQL `5439` | PostgreSQL 18 |
 | [`archway-crm`](https://github.com/Archway-AI/archway-crm) | API `4201`, App `3020`, Portals `4321`, Temporal gRPC `7235`, Temporal UI `8234`, PostgreSQL `5441` | PostgreSQL 18 |
 | [`archway-connections`](https://github.com/Archway-AI/archway-connections) | API `8787`, PostgreSQL `54418` (optional ClickHouse HTTP `18123`, Native `19000`) | PostgreSQL 18 |
-| [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | Server `4100`, PostgreSQL `54329` | PostgreSQL 17 Alpine |
+| [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | Server `4100`, PostgreSQL `54329` | PostgreSQL 18 Alpine |
 
 ---
 
@@ -271,7 +271,7 @@ Configure the server in any MCP-compatible client. It is listed on the Official 
 
 ## Public open-source scope vs private companions
 
-Archway publishes 13 core Growth OS repositories plus 3 companion public repositories (16 total in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json)). Core multi-tenant engines enforce PostgreSQL 18 `FORCE ROW LEVEL SECURITY` in their schemas, while Action Ledger uses PostgreSQL 17 Alpine in its local Compose file.
+Archway publishes 13 core Growth OS repositories plus 3 companion public repositories (16 total in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json)). Core multi-tenant engines enforce PostgreSQL 18 `FORCE ROW LEVEL SECURITY` in their schemas, while Action Ledger uses PostgreSQL 18 Alpine in its local Compose file.
 
 ### Core Growth OS repositories (13, Apache-2.0)
 

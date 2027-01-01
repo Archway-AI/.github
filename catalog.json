@@ -15,8 +15,16 @@
       "postgresVersion": 18,
       "forcedRlsTables": 231,
       "ports": [
-        { "service": "engine", "port": 4318, "protocol": "http" },
-        { "service": "admin", "port": 3713, "protocol": "http" }
+        {
+          "service": "engine",
+          "port": 4318,
+          "protocol": "http"
+        },
+        {
+          "service": "admin",
+          "port": 3713,
+          "protocol": "http"
+        }
       ]
     },
     {
@@ -31,12 +39,36 @@
       "postgresVersion": 18,
       "forcedRlsTables": 93,
       "ports": [
-        { "service": "api", "port": 4201, "protocol": "http" },
-        { "service": "app", "port": 3020, "protocol": "http" },
-        { "service": "portals", "port": 4321, "protocol": "http" },
-        { "service": "postgres", "port": 5441, "protocol": "tcp" },
-        { "service": "temporal-grpc", "port": 7235, "protocol": "grpc" },
-        { "service": "temporal-ui", "port": 8234, "protocol": "http" }
+        {
+          "service": "api",
+          "port": 4201,
+          "protocol": "http"
+        },
+        {
+          "service": "app",
+          "port": 3020,
+          "protocol": "http"
+        },
+        {
+          "service": "portals",
+          "port": 4321,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5441,
+          "protocol": "tcp"
+        },
+        {
+          "service": "temporal-grpc",
+          "port": 7235,
+          "protocol": "grpc"
+        },
+        {
+          "service": "temporal-ui",
+          "port": 8234,
+          "protocol": "http"
+        }
       ]
     },
     {
@@ -51,11 +83,31 @@
       "postgresVersion": 18,
       "forcedRlsTables": 12,
       "ports": [
-        { "service": "api", "port": 4101, "protocol": "http" },
-        { "service": "studio", "port": 4102, "protocol": "http" },
-        { "service": "postgres", "port": 5439, "protocol": "tcp" },
-        { "service": "temporal-grpc", "port": 7233, "protocol": "grpc" },
-        { "service": "temporal-ui", "port": 8233, "protocol": "http" }
+        {
+          "service": "api",
+          "port": 4101,
+          "protocol": "http"
+        },
+        {
+          "service": "studio",
+          "port": 4102,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5439,
+          "protocol": "tcp"
+        },
+        {
+          "service": "temporal-grpc",
+          "port": 7233,
+          "protocol": "grpc"
+        },
+        {
+          "service": "temporal-ui",
+          "port": 8233,
+          "protocol": "http"
+        }
       ]
     },
     {
@@ -96,10 +148,28 @@
       "postgresVersion": 18,
       "forcedRlsTables": 82,
       "ports": [
-        { "service": "api", "port": 8787, "protocol": "http" },
-        { "service": "postgres", "port": 54418, "protocol": "tcp" },
-        { "service": "clickhouse-http", "port": 18123, "protocol": "http", "optional": true },
-        { "service": "clickhouse-native", "port": 19000, "protocol": "tcp", "optional": true }
+        {
+          "service": "api",
+          "port": 8787,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 54418,
+          "protocol": "tcp"
+        },
+        {
+          "service": "clickhouse-http",
+          "port": 18123,
+          "protocol": "http",
+          "optional": true
+        },
+        {
+          "service": "clickhouse-native",
+          "port": 19000,
+          "protocol": "tcp",
+          "optional": true
+        }
       ]
     },
     {
@@ -124,11 +194,19 @@
       "url": "https://github.com/Archway-AI/archway-action-ledger",
       "quickstartUrl": "https://github.com/Archway-AI/archway-action-ledger#readme",
       "startupMode": "local-source-build",
-      "postgresVersion": 17,
+      "postgresVersion": 18,
       "forcedRlsTables": null,
       "ports": [
-        { "service": "server", "port": 4100, "protocol": "http" },
-        { "service": "postgres", "port": 54329, "protocol": "tcp" }
+        {
+          "service": "server",
+          "port": 4100,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 54329,
+          "protocol": "tcp"
+        }
       ]
     },
     {
@@ -182,9 +260,21 @@
       "postgresVersion": 18,
       "forcedRlsTables": 97,
       "ports": [
-        { "service": "api", "port": 3000, "protocol": "http" },
-        { "service": "studio", "port": 4421, "protocol": "http" },
-        { "service": "postgres", "port": 5442, "protocol": "tcp" }
+        {
+          "service": "api",
+          "port": 3000,
+          "protocol": "http"
+        },
+        {
+          "service": "studio",
+          "port": 4421,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5442,
+          "protocol": "tcp"
+        }
       ]
     },
     {
@@ -199,9 +289,21 @@
       "postgresVersion": 18,
       "forcedRlsTables": 30,
       "ports": [
-        { "service": "api", "port": 4420, "protocol": "http" },
-        { "service": "admin", "port": 3197, "protocol": "http" },
-        { "service": "postgres", "port": 5443, "protocol": "tcp" }
+        {
+          "service": "api",
+          "port": 4420,
+          "protocol": "http"
+        },
+        {
+          "service": "admin",
+          "port": 3197,
+          "protocol": "http"
+        },
+        {
+          "service": "postgres",
+          "port": 5443,
+          "protocol": "tcp"
+        }
       ]
     },
     {
