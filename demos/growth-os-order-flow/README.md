@@ -21,10 +21,10 @@ node archway-reference-demo/demos/growth-os-order-flow/demo.mjs --json
 
 ## Run a real live transaction with Archway Commerce
 
-For a real end-to-end transaction against Docker and PostgreSQL 18, run [Archway Commerce](https://github.com/Archway-AI/archway-commerce) (`v0.1.0-beta.12`) with its repeatable strict checkout and cleanup refund tour.
+For a real end-to-end transaction against Docker and PostgreSQL 18, run [Archway Commerce](https://github.com/Archway-AI/archway-commerce) (`v0.1.0-beta.13`) with its repeatable strict checkout and cleanup refund tour.
 
 ```bash
-git clone --depth 1 --branch v0.1.0-beta.12 \
+git clone --depth 1 --branch v0.1.0-beta.13 \
   https://github.com/Archway-AI/archway-commerce.git
 cd archway-commerce
 ./scripts/quickstart.sh --prebuilt

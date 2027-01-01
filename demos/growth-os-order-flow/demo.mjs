@@ -1026,8 +1026,8 @@ function printHumanSummary(result) {
   console.log(`   Receipt chain: ${result.ledger.receiptChain.count} receipts, receipt_chain_valid=${result.ledger.receiptChain.ok}, head=${result.ledger.receiptChain.headHash.slice(0, 16)}...`);
   console.log("");
   console.log(`Completed all 4 simulated stages in ${result.elapsedMs} ms.`);
-  console.log("For a live transaction against Docker and PostgreSQL 18, run Archway-AI/archway-commerce (v0.1.0-beta.12):");
-  console.log("  git clone --depth 1 --branch v0.1.0-beta.12 https://github.com/Archway-AI/archway-commerce.git");
+  console.log("For a live transaction against Docker and PostgreSQL 18, run Archway-AI/archway-commerce (v0.1.0-beta.13):");
+  console.log("  git clone --depth 1 --branch v0.1.0-beta.13 https://github.com/Archway-AI/archway-commerce.git");
   console.log("  cd archway-commerce");
   console.log("  ./scripts/quickstart.sh --prebuilt");
   console.log("  printf 'Paste the local demo owner key printed above and press Enter\\n'");
