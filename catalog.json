@@ -25,7 +25,8 @@
           "port": 3713,
           "protocol": "http"
         }
-      ]
+      ],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-commerce?quickstart=1"
     },
     {
       "name": "archway-crm",
@@ -77,7 +78,8 @@
           "compose": "dev-only"
         }
       ],
-      "databaseDocsUrl": "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md"
+      "databaseDocsUrl": "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md",
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-crm?quickstart=1"
     },
     {
       "name": "archway-flows",
@@ -142,7 +144,8 @@
           "protocol": "http",
           "scope": "single-host"
         }
-      ]
+      ],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-data?quickstart=1"
     },
     {
       "name": "archway-kb",

@@ -63,6 +63,9 @@ jobs:
       - name: Verify catalog.json and profile README parity
         run: node scripts/verify-profile.mjs
 
+      - name: Run profile verifier unit tests
+        run: node --test scripts/verify-profile.test.mjs
+
       - name: Run catalog drift guard unit tests
         run: node --test scripts/check-catalog-drift.test.mjs
 
