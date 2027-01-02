@@ -184,19 +184,21 @@ Download a prebuilt single binary for macOS arm64, Linux x86_64, or Linux arm64 
 )
 ```
 
-### Local source-build Docker Compose quickstarts
-
-The stacks below build application containers locally on first run, so initial startup takes several minutes depending on CPU and Docker layer cache.
+### Prebuilt GHCR auto-probe with local build fallback
 
 #### Archway Flows
 
-Start Temporal, the Rust worker, the QuickJS-NG sandbox, PostgreSQL 18, and Flows Studio. See the [Archway Flows quickstart](https://github.com/Archway-AI/archway-flows#readme) and the [hosted Flows quickstart guide](https://www.archwayai.com/docs/flows-quickstart).
+Start Temporal, the Rust worker, the QuickJS-NG sandbox, PostgreSQL 18, the bundled Commerce MCP sidecar, and Flows Studio. By default, `./deploy/single-host/up.sh` auto-probes prebuilt multi-arch (`linux/amd64`, `linux/arm64`) GHCR images via `docker-compose.prebuilt.yml` (default tag `edge`, pullable once GHCR packages are public or after `docker login ghcr.io`) and falls back automatically to a local source build via `compose.quickstart.yml` if image inspection or pull fails. Pass `--prebuilt` (with optional `--tag <tag>`) to require GHCR pulls, or `--build` to force a local source build. See the [Archway Flows quickstart](https://github.com/Archway-AI/archway-flows#readme) and the [hosted Flows quickstart guide](https://www.archwayai.com/docs/flows-quickstart).
 
 ```bash
 git clone https://github.com/Archway-AI/archway-flows.git
 cd archway-flows
 ./deploy/single-host/up.sh
 ```
+
+### Local source-build Docker Compose quickstarts
+
+The stacks below build application containers locally on first run, so initial startup takes several minutes depending on CPU and Docker layer cache.
 
 #### Archway CRM
 

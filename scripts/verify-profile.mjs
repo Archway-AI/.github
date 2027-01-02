@@ -240,44 +240,342 @@ const CRM_MCP_TOOL_COUNT_RE =
 const OTHER_ARCHWAY_REPO_RE =
   /\barchway-(?!crm\b)[a-z0-9-]+\b|\bArchway (?!CRM\b)(?:Commerce|Flows|Data|KB|Connections|Growth Kit|Action Ledger|UI|Content|Pixel|Reviews|Convert)\b/i;
 
+const EMPTY_REF_LABELS = new Set();
+
+function normalizeRefLabel(label) {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function updateFenceState(trimmed, fence) {
+  const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
+  if (!fenceMatch) return false;
+  const marker = fenceMatch[1];
+  const rest = fenceMatch[2].trim();
+  if (fence.char === null) {
+    if (marker[0] !== "`" || !rest.includes("`")) {
+      fence.char = marker[0];
+      fence.len = marker.length;
+    }
+  } else if (marker[0] === fence.char && marker.length >= fence.len && rest === "") {
+    fence.char = null;
+    fence.len = 0;
+  }
+  return true;
+}
+
+const HTML_ATTRS_SRC = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+const HTML_BR_RE = new RegExp(`<br(?=[\\s/>])${HTML_ATTRS_SRC}>`, "gi");
+const HTML_IMG_RE = new RegExp(`<img(?=[\\s/>])${HTML_ATTRS_SRC}>`, "gi");
+const HTML_INLINE_TAG_RE = new RegExp(
+  `<\\/?(?:a|b|strong|i|em|code|span|s|del|ins|mark|u|small|sub|sup)(?=[\\s/>])${HTML_ATTRS_SRC}>`,
+  "gi",
+);
+
+function isStandaloneLinkTitle(raw) {
+  const s = raw.trim();
+  if (s.length < 2) return false;
+  const opener = s[0];
+  const closer = opener === '"' ? '"' : opener === "'" ? "'" : opener === "(" ? ")" : null;
+  if (!closer) return false;
+  for (let i = 1; i < s.length; i += 1) {
+    if (s[i] === "\\") {
+      if (i + 1 >= s.length) return false;
+      i += 1;
+      continue;
+    }
+    if (opener === "(" && s[i] === "(") return false;
+    if (s[i] === closer) return i === s.length - 1;
+  }
+  return false;
+}
+
+function parseLinkDefTarget(raw) {
+  const s = raw.trim();
+  if (s.length === 0) return { valid: false, hasTitle: false };
+  let i = 0;
+
+  if (s[0] === "<") {
+    let closed = false;
+    i = 1;
+    while (i < s.length) {
+      if (s[i] === "\\") {
+        if (i + 1 >= s.length) return { valid: false, hasTitle: false };
+        i += 2;
+        continue;
+      }
+      if (s[i] === "<") return { valid: false, hasTitle: false };
+      if (s[i] === ">") {
+        closed = true;
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+    if (!closed) return { valid: false, hasTitle: false };
+  } else {
+    let parenDepth = 0;
+    while (i < s.length && !/\s/.test(s[i])) {
+      const code = s.charCodeAt(i);
+      if (code < 0x20 || code === 0x7f) return { valid: false, hasTitle: false };
+      if (s[i] === "\\") {
+        if (i + 1 >= s.length) return { valid: false, hasTitle: false };
+        i += 2;
+        continue;
+      }
+      if (s[i] === "(") {
+        parenDepth += 1;
+      } else if (s[i] === ")") {
+        parenDepth -= 1;
+        if (parenDepth < 0) return { valid: false, hasTitle: false };
+      }
+      i += 1;
+    }
+    if (i === 0 || parenDepth !== 0) return { valid: false, hasTitle: false };
+  }
+
+  if (i === s.length) return { valid: true, hasTitle: false };
+  if (!/\s/.test(s[i])) return { valid: false, hasTitle: false };
+  return { valid: isStandaloneLinkTitle(s.slice(i)), hasTitle: true };
+}
+
+function extractLinkRefLabels(markdown) {
+  const labels = new Set();
+  const lines = markdown.split("\n");
+  const fence = { char: null, len: 0 };
+  let canStartLinkDef = true;
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim();
+    if (updateFenceState(trimmed, fence)) {
+      canStartLinkDef = fence.char === null;
+      continue;
+    }
+    if (fence.char !== null) continue;
+    if (trimmed === "" || trimmed.startsWith("|") || /^(?:#{1,6}(?:\s|$)|[-*_]{3,}\s*$)/.test(trimmed)) {
+      canStartLinkDef = true;
+      continue;
+    }
+    if (canStartLinkDef) {
+      const defMatch = /^ {0,3}\[((?:\\.|[^\[\]\\\n])+)\]:(.*)$/.exec(lines[i]);
+      if (defMatch) {
+        const normalizedLabel = normalizeRefLabel(defMatch[1]);
+        const rest = defMatch[2].trim();
+        let target = null;
+        let targetLine = i;
+        if (rest.length > 0) {
+          target = parseLinkDefTarget(rest);
+        } else if (i + 1 < lines.length) {
+          const nextTrimmed = lines[i + 1].trim();
+          if (!/^(?:`{3,}|~{3,}|#{1,6}(?:\s|$))/.test(nextTrimmed)) {
+            target = parseLinkDefTarget(nextTrimmed);
+            if (target.valid) targetLine = i + 1;
+          }
+        }
+        if (normalizedLabel.length > 0 && target && target.valid) {
+          labels.add(normalizedLabel);
+          i = targetLine;
+          if (!target.hasTitle && i + 1 < lines.length && isStandaloneLinkTitle(lines[i + 1])) {
+            i += 1;
+          }
+          canStartLinkDef = true;
+          continue;
+        }
+      }
+    }
+    canStartLinkDef = false;
+  }
+  return labels;
+}
+
+function isEscaped(text, index) {
+  let backslashes = 0;
+  for (let k = index - 1; k >= 0 && text[k] === "\\"; k -= 1) {
+    backslashes += 1;
+  }
+  return backslashes % 2 === 1;
+}
+
+function findClosingBackticks(text, startIndex, runLen) {
+  for (let j = startIndex; j < text.length && text[j] !== "\n"; j += 1) {
+    if (text[j] !== "`") continue;
+    let run = 1;
+    while (j + run < text.length && text[j + run] === "`") run += 1;
+    if (run === runLen) return j + run - 1;
+    j += run - 1;
+  }
+  return -1;
+}
+
+function findClosingBracket(text, openIndex) {
+  let depth = 1;
+  for (let j = openIndex + 1; j < text.length && text[j] !== "\n"; j += 1) {
+    const ch = text[j];
+    if (ch === "\\") {
+      j += 1;
+      continue;
+    }
+    if (ch === "`") {
+      let run = 1;
+      while (j + run < text.length && text[j + run] === "`") run += 1;
+      const closeTick = findClosingBackticks(text, j + run, run);
+      j = closeTick !== -1 ? closeTick : j + run - 1;
+      continue;
+    }
+    if (ch === "[") {
+      depth += 1;
+    } else if (ch === "]") {
+      depth -= 1;
+      if (depth === 0) return j;
+    }
+  }
+  return -1;
+}
+
+function findInlineLinkEnd(text, openParenIndex) {
+  let depth = 1;
+  let inAngle = false;
+  let quote = null;
+  let seenNonSpace = false;
+  for (let j = openParenIndex + 1; j < text.length && text[j] !== "\n"; j += 1) {
+    const ch = text[j];
+    if (ch === "\\") {
+      j += 1;
+      seenNonSpace = true;
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (inAngle) {
+      if (ch === ">") inAngle = false;
+      continue;
+    }
+    if (!seenNonSpace && /\s/.test(ch)) continue;
+    if (!seenNonSpace && ch === "<") {
+      inAngle = true;
+      seenNonSpace = true;
+      continue;
+    }
+    if (depth === 1 && (ch === '"' || ch === "'") && (j === openParenIndex + 1 || /\s/.test(text[j - 1]))) {
+      quote = ch;
+      seenNonSpace = true;
+      continue;
+    }
+    seenNonSpace = true;
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return j;
+    }
+  }
+  return -1;
+}
+
+function unwrapMarkdownLinks(text, definedRefLabels = EMPTY_REF_LABELS) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === "[" && !isEscaped(text, i) && (i === 0 || text[i - 1] !== "!" || isEscaped(text, i - 1))) {
+      const labelEnd = findClosingBracket(text, i);
+      if (labelEnd > i + 1) {
+        const label = text.slice(i + 1, labelEnd);
+        const next = labelEnd + 1;
+        if (text[next] === "(") {
+          const parenEnd = findInlineLinkEnd(text, next);
+          if (parenEnd !== -1) {
+            out += unwrapMarkdownLinks(label, definedRefLabels);
+            i = parenEnd + 1;
+            continue;
+          }
+        } else if (text[next] === "[") {
+          const refEnd = findClosingBracket(text, next);
+          if (refEnd !== -1) {
+            const refRaw = text.slice(next + 1, refEnd);
+            const lookupKey = normalizeRefLabel(refRaw.length === 0 ? label : refRaw);
+            if (definedRefLabels.has(lookupKey)) {
+              out += unwrapMarkdownLinks(label, definedRefLabels);
+              i = refEnd + 1;
+              continue;
+            }
+          }
+          if (definedRefLabels.has(normalizeRefLabel(label))) {
+            out += unwrapMarkdownLinks(label, definedRefLabels);
+            i = labelEnd + 1;
+            continue;
+          }
+        } else if (text[next] !== ":" && definedRefLabels.has(normalizeRefLabel(label))) {
+          out += unwrapMarkdownLinks(label, definedRefLabels);
+          i = labelEnd + 1;
+          continue;
+        }
+      }
+    }
+    out += text[i];
+    i += 1;
+  }
+  return out;
+}
+
+function normalizeCrmMarkdown(text, definedRefLabels = EMPTY_REF_LABELS) {
+  let out = unwrapMarkdownLinks(text, definedRefLabels)
+    .replace(HTML_COMMENT_RE, "")
+    .replace(HTML_BR_RE, " ")
+    .replace(HTML_IMG_RE, " ")
+    .replace(HTML_INLINE_TAG_RE, "");
+
+  let prev;
+  do {
+    prev = out;
+    out = out
+      .replace(/`/g, "")
+      .replace(/~+/g, "")
+      .replace(/\*/g, "")
+      .replace(/(?<![A-Za-z0-9])_+(?=[^\s_])/g, "")
+      .replace(/(?<=[^\s_])_+(?![A-Za-z0-9])/g, "");
+  } while (out !== prev);
+
+  return out;
+}
+
+function mentionsArchwayCrm(text, definedRefLabels = EMPTY_REF_LABELS) {
+  return (
+    /archway-crm|Archway CRM/i.test(text) ||
+    /archway-crm|Archway CRM/i.test(normalizeCrmMarkdown(text, definedRefLabels))
+  );
+}
+
 function isVersionOrProductPrefix(text, index) {
   const before = text.slice(Math.max(0, index - 24), index);
   return /\.$/.test(before) || /\d-$/.test(before) || /\b(?:postgresql|pg|next\.js|astro|node)[\s-]+$/i.test(before);
 }
 
-function isOtherRepoCell(cell) {
-  return !/archway-crm|Archway CRM/i.test(cell) && OTHER_ARCHWAY_REPO_RE.test(cell);
+function isOtherRepoCell(cell, definedRefLabels = EMPTY_REF_LABELS) {
+  const normalized = normalizeCrmMarkdown(cell, definedRefLabels);
+  return (
+    !/archway-crm|Archway CRM/i.test(cell) &&
+    !/archway-crm|Archway CRM/i.test(normalized) &&
+    (OTHER_ARCHWAY_REPO_RE.test(cell) || OTHER_ARCHWAY_REPO_RE.test(normalized))
+  );
 }
 
-export function extractCrmSegments(profileMd) {
+export function extractCrmSegments(profileMd, definedRefLabels = extractLinkRefLabels(profileMd)) {
   const crmSegments = [];
   let crmSectionLevel = null;
-  let fenceChar = null;
-  let fenceLen = 0;
+  const fence = { char: null, len: 0 };
   for (const line of profileMd.split("\n")) {
     const trimmed = line.trim();
-    const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const rest = fenceMatch[2].trim();
-      if (fenceChar === null) {
-        if (marker[0] !== "`" || !rest.includes("`")) {
-          fenceChar = marker[0];
-          fenceLen = marker.length;
-        }
-      } else if (marker[0] === fenceChar && marker.length >= fenceLen && rest === "") {
-        fenceChar = null;
-        fenceLen = 0;
-      }
+    if (updateFenceState(trimmed, fence)) {
       if (crmSectionLevel !== null) crmSegments.push(line);
       continue;
     }
-    const inFence = fenceChar !== null;
+    const inFence = fence.char !== null;
     if (!inFence) {
       const headingMatch = /^(#{1,6})\s+/.exec(trimmed);
       if (headingMatch) {
         const level = headingMatch[1].length;
-        if (/archway-crm|Archway CRM/i.test(trimmed)) {
+        if (mentionsArchwayCrm(trimmed, definedRefLabels)) {
           crmSectionLevel = crmSectionLevel === null ? level : Math.min(crmSectionLevel, level);
           crmSegments.push(line);
         } else if (crmSectionLevel !== null) {
@@ -295,22 +593,23 @@ export function extractCrmSegments(profileMd) {
       }
     }
     const inCrmSection = crmSectionLevel !== null;
-    const mentionsCrm = /archway-crm|Archway CRM/i.test(line);
+    const mentionsCrm = mentionsArchwayCrm(line, definedRefLabels);
     if (!inCrmSection && !mentionsCrm) continue;
     if (!inFence && trimmed.startsWith("|")) {
       const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
       const isCrmKeyRow =
-        cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\([^)]+\)$/i.test(cells[0]);
-      if (inCrmSection && cells.length >= 2 && isOtherRepoCell(cells[0])) {
+        cells.length >= 2 &&
+        /^(?:archway-crm|Archway CRM)$/i.test(normalizeCrmMarkdown(cells[0], definedRefLabels).trim());
+      if (inCrmSection && cells.length >= 2 && isOtherRepoCell(cells[0], definedRefLabels)) {
         for (const cell of cells) {
-          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+          if (mentionsArchwayCrm(cell, definedRefLabels)) crmSegments.push(cell);
         }
       } else if (inCrmSection || isCrmKeyRow) {
-        const crmCells = cells.filter((cell) => !isOtherRepoCell(cell));
+        const crmCells = cells.filter((cell) => !isOtherRepoCell(cell, definedRefLabels));
         if (crmCells.length > 0) crmSegments.push(crmCells.join(" | "));
       } else {
         for (const cell of cells) {
-          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+          if (mentionsArchwayCrm(cell, definedRefLabels)) crmSegments.push(cell);
         }
       }
     } else {
@@ -336,8 +635,9 @@ export function verifyCrmDrift(profileMd, crmRepo, errors = []) {
     fail(`profile/README.md must link ${crmDatabaseDocsUrl} for live archway-crm schema counts`);
   }
 
-  for (const segment of extractCrmSegments(profileMd)) {
-    const normalized = segment.replace(/`/g, "");
+  const definedRefLabels = extractLinkRefLabels(profileMd);
+  for (const segment of extractCrmSegments(profileMd, definedRefLabels)) {
+    const normalized = normalizeCrmMarkdown(segment, definedRefLabels);
     const rangeMatch = CRM_MIGRATION_RANGE_RE.exec(normalized);
     if (rangeMatch) {
       fail(
