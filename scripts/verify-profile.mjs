@@ -454,13 +454,14 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
       }
     }
     for (const segment of crmSegments) {
-      const forcedMatch = /\b(\d+)\s+forced(?:\s+PostgreSQL\s+18)?\s+RLS\s+tables?\b/i.exec(segment);
+      const normalized = segment.replace(/`/g, "");
+      const forcedMatch = /\b(\d+)\s+forced(?:\s+PostgreSQL\s+18)?\s+RLS\s+tables?\b/i.exec(normalized);
       if (forcedMatch) {
         fail(
           `profile/README.md must not hardcode numeric CRM forced-RLS count (${forcedMatch[1]}); link archway-crm/docs/database.md instead`,
         );
       }
-      const migMatch = /\b(\d+)\s+migrations?\b/i.exec(segment);
+      const migMatch = /\b(\d+)\s+migrations?\b/i.exec(normalized);
       if (migMatch) {
         fail(
           `profile/README.md must not hardcode numeric CRM migration count (${migMatch[1]}); link archway-crm/docs/database.md instead`,

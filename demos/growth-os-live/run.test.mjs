@@ -21,8 +21,10 @@ import {
   prepareRunScratchDir,
   resolveApprovalReceipts,
   resolveCommerceImageTag,
+  runAsync,
   validateConfig,
   waitHealthy,
+  writeReceiptFile,
 } from "./run.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -410,4 +412,33 @@ test("waitHealthy bounds stalled HTTP requests to the configured deadline", asyn
     for (const s of sockets) s.destroy();
     await new Promise((resolve) => hungServer.close(resolve));
   }
+});
+
+test("writeReceiptFile enforces 0600 permissions even when overwriting an existing 0644 file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "growth-os-receipt-mode-"));
+  const filePath = path.join(dir, "receipt.json");
+  try {
+    fs.writeFileSync(filePath, "old", { mode: 0o644 });
+    fs.chmodSync(filePath, 0o644);
+    writeReceiptFile(filePath, '{"ok":true}\n');
+    assert.equal(fs.readFileSync(filePath, "utf8"), '{"ok":true}\n');
+    if (process.platform !== "win32") {
+      assert.equal(fs.statSync(filePath).mode & 0o777, 0o600);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("runAsync terminates child process tree promptly on abort without hanging on inherited stdio", async () => {
+  const ac = new AbortController();
+  const t0 = performance.now();
+  setTimeout(() => ac.abort(new Error("Cancelled by test")), 150);
+
+  await assert.rejects(
+    () => runAsync("sh", ["-c", "sleep 30 & wait"], { timeout: 10_000 }, ac.signal),
+    /Cancelled by test/,
+  );
+  const elapsed = performance.now() - t0;
+  assert.ok(elapsed < 4000, `Expected runAsync to abort and reap subprocess tree promptly, took ${elapsed}ms`);
 });

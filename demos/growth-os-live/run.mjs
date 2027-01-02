@@ -451,6 +451,19 @@ export function buildOperatorApprovalSummary({
   };
 }
 
+export function writeReceiptFile(filePath, content) {
+  const absOut = path.resolve(filePath);
+  fs.mkdirSync(path.dirname(absOut), { recursive: true });
+  const fd = fs.openSync(absOut, "w", 0o600);
+  try {
+    fs.fchmodSync(fd, 0o600);
+    fs.writeFileSync(fd, content, "utf8");
+  } finally {
+    fs.closeSync(fd);
+  }
+  return absOut;
+}
+
 function throwIfAborted(signal) {
   if (signal?.aborted) {
     const reason = signal.reason;
@@ -474,69 +487,48 @@ function runSync(cmd, args, opts = {}) {
   };
 }
 
-function runAsync(cmd, args, opts = {}, signal = null) {
+export function runAsync(cmd, args, opts = {}, signal = null) {
   throwIfAborted(signal);
   const t0 = performance.now();
   const { timeout = 300_000, ...spawnOpts } = opts;
+  const useProcessGroup = process.platform !== "win32";
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       stdio: ["ignore", "pipe", "pipe"],
+      detached: useProcessGroup,
       ...spawnOpts,
     });
     let stdout = "";
     let stderr = "";
     let settled = false;
     let killTimer = null;
+    let forceCloseTimer = null;
 
-    const terminateChild = () => {
-      if (child.exitCode !== null) return;
+    const killTree = (sig) => {
+      if (!child.pid) return;
+      if (useProcessGroup) {
+        try {
+          process.kill(-child.pid, sig);
+          return;
+        } catch {
+          // Fall back to direct child kill if process group no longer exists.
+        }
+      }
       try {
-        child.kill("SIGTERM");
+        child.kill(sig);
       } catch {
         // Already exited.
       }
-      killTimer = setTimeout(() => {
-        if (child.exitCode === null) {
-          try {
-            child.kill("SIGKILL");
-          } catch {
-            // Already exited.
-          }
-        }
-      }, 4000);
     };
-
-    const onAbort = () => {
-      terminateChild();
-    };
-    if (signal) {
-      signal.addEventListener("abort", onAbort, { once: true });
-    }
-
-    const timeoutTimer = setTimeout(() => {
-      stderr += `\nTimed out after ${timeout}ms`;
-      terminateChild();
-    }, timeout);
 
     const cleanup = () => {
       clearTimeout(timeoutTimer);
       if (killTimer) clearTimeout(killTimer);
+      if (forceCloseTimer) clearTimeout(forceCloseTimer);
       if (signal) signal.removeEventListener("abort", onAbort);
     };
 
-    child.stdout.on("data", (d) => {
-      stdout += String(d);
-    });
-    child.stderr.on("data", (d) => {
-      stderr += String(d);
-    });
-    child.on("error", (err) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err);
-    });
-    child.on("close", (code) => {
+    const finish = (code) => {
       if (settled) return;
       settled = true;
       cleanup();
@@ -552,6 +544,48 @@ function runAsync(cmd, args, opts = {}, signal = null) {
         stderr,
         elapsedS,
       });
+    };
+
+    const terminateChild = () => {
+      killTree("SIGTERM");
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          killTree("SIGKILL");
+          forceCloseTimer = setTimeout(() => {
+            child.stdout?.destroy();
+            child.stderr?.destroy();
+            finish(child.exitCode ?? 1);
+          }, 1500);
+        }, 4000);
+      }
+    };
+
+    const onAbort = () => {
+      terminateChild();
+    };
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    const timeoutTimer = setTimeout(() => {
+      stderr += `\nTimed out after ${timeout}ms`;
+      terminateChild();
+    }, timeout);
+
+    child.stdout.on("data", (d) => {
+      stdout += String(d);
+    });
+    child.stderr.on("data", (d) => {
+      stderr += String(d);
+    });
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    });
+    child.on("close", (code) => {
+      finish(code);
     });
   });
 }
@@ -682,33 +716,51 @@ function sleep(ms, signal = null) {
   });
 }
 
-async function httpJson(url, opts = {}) {
+async function fetchText(url, opts = {}, signal = null, timeoutMs = 30_000) {
+  throwIfAborted(signal);
   const t0 = performance.now();
-  const res = await fetch(url, opts);
-  const text = await res.text();
-  const elapsedMs = Number((performance.now() - t0).toFixed(2));
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort(signal.reason);
+  if (signal) signal.addEventListener("abort", onParentAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(new Error(`HTTP request timed out after ${timeoutMs}ms`)), timeoutMs);
+  try {
+    const res = await fetch(url, { ...opts, signal: controller.signal });
+    const text = await res.text();
+    const elapsedMs = Number((performance.now() - t0).toFixed(2));
+    return {
+      status: res.status,
+      ok: res.ok,
+      headers: res.headers,
+      text,
+      elapsedMs,
+    };
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onParentAbort);
+  }
+}
+
+async function fetchJson(url, opts = {}, signal = null, timeoutMs = 30_000) {
+  const res = await fetchText(url, opts, signal, timeoutMs);
   let json = null;
   try {
-    json = text ? JSON.parse(text) : null;
+    json = res.text ? JSON.parse(res.text) : null;
   } catch {
     json = null;
   }
-  return {
-    status: res.status,
-    ok: res.ok,
-    headers: res.headers,
-    text,
-    json,
-    elapsedMs,
-  };
+  return { ...res, json };
 }
 
-async function gql(url, headers, query, variables = {}) {
-  const res = await httpJson(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...headers },
-    body: JSON.stringify({ query, variables }),
-  });
+async function fetchGql(url, headers, query, variables = {}, signal = null) {
+  const res = await fetchJson(
+    url,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ query, variables }),
+    },
+    signal,
+  );
   if (!res.ok || !res.json || res.json.errors || !res.json.data) {
     throw new Error(
       `GraphQL ${url} failed (HTTP ${res.status}): ${JSON.stringify(res.json?.errors ?? res.text)}`,
@@ -896,6 +948,9 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
   const log = (...args) => {
     if (!config.json) console.log(...args);
   };
+  const httpJson = (url, opts = {}) => fetchJson(url, opts, signal);
+  const httpText = (url, opts = {}) => fetchText(url, opts, signal);
+  const gql = (url, headers, query, variables = {}) => fetchGql(url, headers, query, variables, signal);
 
   const result = {
     mode: "live-multi-engine",
@@ -1033,12 +1088,15 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
     if (!config.commerceDir) {
       fs.rmSync(path.join(commerceDir, ".env"), { force: true });
     }
+    const commerceApiUrl = `http://127.0.0.1:${commercePort}`;
     commerceComposeEnv = {
       ...process.env,
       DOCKER_CONFIG: dockerAnonDir,
       COMPOSE_PROJECT_NAME: projectCommerce,
       COMMERCE_PORT: String(commercePort),
       ADMIN_PORT: String(commerceAdminPort),
+      ARCHWAY_PUBLIC_URL: commerceApiUrl,
+      ARCHWAY_STOREFRONT_URL: commerceApiUrl,
       ARCHWAY_IMAGE_TAG: commerceImageTag,
       COMMERCE_IMAGE_TAG: commerceImageTag,
       ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
@@ -1069,7 +1127,6 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
       "quickstart unexpectedly triggered a local Docker build",
     );
 
-    const commerceApiUrl = `http://127.0.0.1:${commercePort}`;
     const readyRes = await httpJson(`${commerceApiUrl}/ready`, { headers: { accept: "application/json" } });
     assert.equal(readyRes.status, 200);
     assert.equal(readyRes.json?.ok, true);
@@ -1237,19 +1294,20 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
     redactor.registerUrlSecrets(cFinal.checkoutUrl);
 
     const checkoutOrigin = new URL(cFinal.checkoutUrl).origin;
-    const reviewRes = await fetch(cFinal.checkoutUrl, {
+    const reviewRes = await httpText(cFinal.checkoutUrl, {
       method: "GET",
       redirect: "manual",
       headers: { accept: "text/html" },
     });
     assert.equal(reviewRes.status, 200, `Checkout review GET failed: HTTP ${reviewRes.status}`);
-    const reviewHtml = await reviewRes.text();
+    const reviewHtml = reviewRes.text;
     const confirmForm = parseReviewConfirmForm(reviewHtml, cFinal.checkoutUrl);
     if (confirmForm.fields.get("confirm_token")) {
       redactor.registerSecret(confirmForm.fields.get("confirm_token"));
     }
 
-    const confirmPostRes = await fetch(confirmForm.actionUrl.toString(), {
+    throwIfAborted(signal);
+    const confirmPostRes = await httpText(confirmForm.actionUrl.toString(), {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded",
@@ -1267,9 +1325,9 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
     assert.ok(thanksLoc, "Checkout confirm redirect missing Location header");
     const thanksUrl = new URL(thanksLoc, confirmForm.actionUrl).toString();
     redactor.registerUrlSecrets(thanksUrl);
-    const thanksRes = await fetch(thanksUrl, { headers: { accept: "text/html" } });
+    const thanksRes = await httpText(thanksUrl, { headers: { accept: "text/html" } });
     assert.equal(thanksRes.status, 200, `Thanks page GET failed: HTTP ${thanksRes.status}`);
-    const thanksHtml = await thanksRes.text();
+    const thanksHtml = thanksRes.text;
     assert.ok(thanksHtml.includes("#1001"), "Thanks page did not confirm Order #1001");
     const checkoutElapsedS = Number(((performance.now() - tCheckout) / 1000).toFixed(3));
 
@@ -1827,6 +1885,8 @@ volumes:
     actionLedgerComposeEnv = {
       ...process.env,
       POSTGRES_PORT: String(actionLedgerPgPort),
+      POSTGRES_USER: "archway",
+      POSTGRES_DB: "archway_action_ledger",
       POSTGRES_PASSWORD: alOwnerPass,
       ACTION_LEDGER_APP_DB_ROLE: "al_app",
       ACTION_LEDGER_APP_DB_PASSWORD: alAppPass,
@@ -2136,6 +2196,7 @@ volumes:
     // STAGE 4: GOVERNED REFUND ON LIVE COMMERCE + ATOMIC WARRANT CONSUME +
     //          REPLAY 409 PROOF + OFFLINE 7-LINK RECEIPT CHAIN VERIFICATION
     // =======================================================================
+    throwIfAborted(signal);
     log(`[Stage 4] Executing governed refundCreate on live Commerce ${commerceRefLabel}...`);
     const tStage4 = performance.now();
     const REFUND_MUTATION = `mutation GovernedRefund($input: RefundInput!, $key: String!) {
@@ -2512,9 +2573,7 @@ volumes:
   redactor.assertNoLeaks(serialized);
 
   if (config.outPath) {
-    const absOut = path.resolve(config.outPath);
-    fs.mkdirSync(path.dirname(absOut), { recursive: true });
-    fs.writeFileSync(absOut, serialized, { encoding: "utf8", mode: 0o600 });
+    writeReceiptFile(config.outPath, serialized);
   }
 
   return { sanitized, serialized };
