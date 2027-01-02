@@ -22,6 +22,7 @@ import {
   resolveApprovalReceipts,
   resolveCommerceImageTag,
   runAsync,
+  runBoundedPgQuery,
   spawnManaged,
   validateConfig,
   waitHealthy,
@@ -449,4 +450,45 @@ test("spawnManaged handles child launch errors cleanly so caller teardown still 
   await assert.rejects(() => proc.waitForSpawn(), /Failed to start missing-service/);
   assert.throws(() => proc.assertRunning(), /Failed to start missing-service/);
   await assert.doesNotReject(() => proc.stop());
+});
+
+test("runBoundedPgQuery aborts hung queries on shutdown signal and timeout while closing client", async () => {
+  let endCalls = 0;
+  let streamDestroyed = false;
+
+  class HungClient {
+    constructor() {
+      this.connection = {
+        stream: {
+          destroy() {
+            streamDestroyed = true;
+          },
+        },
+      };
+    }
+    on() {}
+    connect() {
+      return new Promise(() => {});
+    }
+    query() {
+      return new Promise(() => {});
+    }
+    async end() {
+      endCalls += 1;
+    }
+  }
+
+  const ac = new AbortController();
+  setTimeout(() => ac.abort(new Error("Cancelled by SIGINT")), 50);
+  await assert.rejects(
+    () => runBoundedPgQuery(HungClient, "postgres://test", "SELECT 1", [], { signal: ac.signal, timeoutMs: 5000 }),
+    /Cancelled by SIGINT/,
+  );
+  assert.equal(streamDestroyed, true);
+  assert.ok(endCalls >= 1);
+
+  await assert.rejects(
+    () => runBoundedPgQuery(HungClient, "postgres://test", "SELECT 1", [], { timeoutMs: 120 }),
+    /PostgreSQL operation timed out after 120ms/,
+  );
 });

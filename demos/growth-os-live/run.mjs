@@ -769,6 +769,75 @@ async function fetchGql(url, headers, query, variables = {}, signal = null) {
   return res.json;
 }
 
+export async function runBoundedPgQuery(
+  ClientCtor,
+  connectionString,
+  sqlText,
+  params = [],
+  { signal = null, timeoutMs = 15_000 } = {},
+) {
+  throwIfAborted(signal);
+  const client = new ClientCtor({
+    connectionString,
+    connectionTimeoutMillis: timeoutMs,
+    query_timeout: timeoutMs,
+    statement_timeout: timeoutMs,
+  });
+  // Prevent uncaught EventEmitter errors when destroying a socket on abort/timeout.
+  client.on?.("error", () => {});
+
+  let timer = null;
+  let onAbort = null;
+  const closeFast = () => {
+    try {
+      client.connection?.stream?.destroy();
+    } catch {
+      // Ignore stream teardown errors.
+    }
+    return Promise.race([
+      Promise.resolve().then(() => client.end()).catch(() => {}),
+      sleep(2000),
+    ]);
+  };
+
+  try {
+    const cancelPromise = new Promise((_, reject) => {
+      onAbort = () => {
+        const reason = signal.reason;
+        const err = reason instanceof Error ? reason : new Error(String(reason ?? "Operation cancelled"));
+        void closeFast();
+        reject(err);
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
+      timer = setTimeout(() => {
+        void closeFast();
+        reject(new Error(`PostgreSQL operation timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+    });
+    // Attach a no-op catch handler so a race winner does not produce an unhandled rejection.
+    cancelPromise.catch(() => {});
+
+    const workPromise = (async () => {
+      await client.connect();
+      throwIfAborted(signal);
+      return await client.query(sqlText, params);
+    })();
+    workPromise.catch(() => {});
+
+    return await Promise.race([workPromise, cancelPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+    await closeFast();
+  }
+}
+
 export async function waitHealthy(url, label, timeoutMs = 30_000, signal = null, managedProc = null) {
   const deadline = Date.now() + timeoutMs;
   let lastErr = "timeout";
@@ -1079,15 +1148,8 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
 
     const requireFromConnections = createRequire(path.join(connectionsDir, "packages/server/package.json"));
     const pg = requireFromConnections("pg");
-    const queryPg = async (connectionString, sqlText, params = []) => {
-      const client = new pg.Client({ connectionString });
-      await client.connect();
-      try {
-        return await client.query(sqlText, params);
-      } finally {
-        await client.end();
-      }
-    };
+    const queryPg = (connectionString, sqlText, params = []) =>
+      runBoundedPgQuery(pg.Client, connectionString, sqlText, params, { signal, timeoutMs: 15_000 });
 
     const commerceHead = runSync("git", ["-C", commerceDir, "rev-parse", "HEAD"]).stdout.trim();
     const commerceTagRes = runSync("git", ["-C", commerceDir, "describe", "--tags", "--exact-match"]);
@@ -1214,7 +1276,7 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
     assert.equal(meRes.status, 200);
     const commerceOrgId = meRes.json.orgId;
 
-    const commercePgVer = runSync(
+    const commercePgVerRes = await runAsync(
       "docker",
       [
         "compose",
@@ -1233,8 +1295,11 @@ export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {
         "-tAc",
         "SHOW server_version;",
       ],
-      { cwd: commerceDir, env: commerceComposeEnv },
-    ).stdout.trim();
+      { cwd: commerceDir, env: commerceComposeEnv, timeout: 30_000 },
+      signal,
+    );
+    assert.equal(commercePgVerRes.status, 0, `Commerce PG version query failed: ${commercePgVerRes.stderr}`);
+    const commercePgVer = commercePgVerRes.stdout.trim();
     assert.ok(commercePgVer.startsWith("18."), `Expected Commerce PG 18, got ${commercePgVer}`);
 
     const storefrontGql = (query, variables = {}) =>
@@ -1773,9 +1838,9 @@ volumes:
 
     const delivDeadline = Date.now() + 15_000;
     while (Date.now() < delivDeadline && webhookSink.destA.length === 0) {
-      await sleep(100);
+      await sleep(100, signal);
     }
-    await sleep(1500);
+    await sleep(1500, signal);
 
     assert.equal(
       webhookSink.destA.length,
@@ -1821,7 +1886,7 @@ volumes:
       );
       pgDeliveries = r.rows.map(normalizePgDeliveryRow);
       if (pgDeliveries.some((x) => x.destination_id === destAId && x.status === "delivered")) break;
-      await sleep(100);
+      await sleep(100, signal);
     }
 
     const pgEvents = await queryPg(
