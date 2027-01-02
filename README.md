@@ -1,6 +1,6 @@
 # Archway-AI `.github`
 
-Organization-wide GitHub community health files (`profile/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`) and **thin, SHA-pinned composite setup actions** shared across `Archway-AI/*` repositories.
+Organization-wide GitHub community health files (`profile/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`), the single-source `catalog.json`, Growth OS demos (`demos/growth-os-order-flow/` offline simulation and `demos/growth-os-live/` live multi-engine Docker + PostgreSQL 18 runner), and **thin, SHA-pinned composite setup actions** shared across `Archway-AI/*` repositories.
 
 ## Explicit Non-Goal: No Monolithic `universal-ci.yml`
 
@@ -86,5 +86,8 @@ On every pull request, `.github/workflows/validate-actions.yml` runs:
 
 1. Pinned `actionlint` (`1.7.12`, SHA-256 verified)
 2. `./actions/ci-policy-check` with `require-sha-pins: 'true'`, `check-actions: 'true'`, and `require-persist-credentials-false: 'true'`
-3. `python3 -m unittest discover -s actions/ci-policy-check -p 'test_*.py' -v`
-4. Live runner smoke checks for `setup-node-pnpm`, `setup-python-uv`, and `setup-rust`
+3. `python3 -B -m unittest discover -s actions/ci-policy-check -p 'test_*.py' -v`
+4. `node scripts/verify-profile.mjs`, `scripts/check-catalog-drift.test.mjs`, `demos/growth-os-order-flow/demo.test.mjs`, `demos/growth-os-live/run.test.mjs`, and `demos/growth-os-order-flow/demo.mjs`
+5. Live runner smoke checks for `setup-node-pnpm`, `setup-python-uv`, and `setup-rust`
+
+Weekly and on manual `workflow_dispatch`, `.github/workflows/check-catalog-drift.yml` runs a read-only audit (`node scripts/check-catalog-drift.mjs`) comparing `catalog.json` against live `registry.npmjs.org` and GitHub Releases without mutating repository files.

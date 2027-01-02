@@ -4,7 +4,9 @@
 
 Archway provides modular engines for headless commerce, CRM, durable workflows, customer data, reviews, experimentation, ELT, content, knowledge, and human-in-the-loop agent governance. Adopt one component alongside your current stack, or self-host the public engines with 0% revenue share.
 
-## Try the four-engine local reference simulation
+## Try the Growth OS demos (offline simulation vs live multi-engine runner)
+
+### Fast 2-second offline local reference simulation (zero Docker)
 
 Run the [Growth OS order-flow local reference simulation](https://github.com/Archway-AI/.github/tree/main/demos/growth-os-order-flow) on Node 24 with zero external dependencies, Docker containers, or credentials. On local loopback ephemeral ports, it models one `$79.00` gift-card order across Commerce (integer minor-unit pricing and Admin GraphQL readback), Connections (`archway.event.v1` consent delivery and marketing withholding), Flows (refund guardrail pause), and Action Ledger (single-use `war_v1` warrant, replay rejection, and offline SHA-256 receipt verification).
 
@@ -13,7 +15,16 @@ git clone https://github.com/Archway-AI/.github.git archway-reference-demo
 node archway-reference-demo/demos/growth-os-order-flow/demo.mjs
 ```
 
-This script is a self-contained local reference simulation and does not call live Docker Compose stacks. To run a real live end-to-end transaction against Docker and PostgreSQL 18, boot [Archway Commerce](https://github.com/Archway-AI/archway-commerce) ([`v0.1.0-beta.13`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.13)) with `./scripts/quickstart.sh --prebuilt`, export the local `cmk_...` demo owner key printed by quickstart as `ARCHWAY_OWNER_KEY`, and run `node examples/tour.ts --strict --refund` for the repeatable Admin-verified checkout and cleanup refund. As a separate zero-key alternative, `node examples/tour.ts` completes the hosted checkout walkthrough without `ARCHWAY_OWNER_KEY` and creates a non-refunded demo order.
+### Real live multi-engine Docker + PostgreSQL 18 integration runner
+
+Run the [Growth OS live multi-engine runner](https://github.com/Archway-AI/.github/tree/main/demos/growth-os-live) (`demos/growth-os-live/run.mjs`) to boot three real Archway engines against Docker and PostgreSQL 18 with zero simulated product servers: **Archway Commerce [`v0.1.0-beta.13`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.13)** (prebuilt multi-arch GHCR images), **Archway Connections** (PostgreSQL 18 forced RLS + API + Delivery Worker), and **Archway Action Ledger** (PostgreSQL 18 append-only `al_receipts` + governance server). It executes a real hosted checkout for Order `#1001`, verifies GPC consent capping (analytics delivered with valid HMAC-SHA256 signature, marketing blocked with `0` HTTP deliveries), proves fail-closed `pending_approval` (`202`), anti-self-approval (`403`), tampered-digest rejection (`409`), separate-principal Better Auth operator approval minting a single-use `war_v1` warrant, a live Commerce `refundCreate` (`PAID` to `REFUNDED`, gift card `CA$100.00` -> `CA$72.50` -> `CA$100.00`), atomic consume (`200`), replay rejection (`409`), offline 7-link `verifyReceiptChain`, and full container/volume/temp-clone teardown.
+
+```bash
+git clone https://github.com/Archway-AI/.github.git archway-growth-os-live
+node archway-growth-os-live/demos/growth-os-live/run.mjs
+```
+
+For a single-engine live Docker and PostgreSQL 18 walkthrough, boot [Archway Commerce](https://github.com/Archway-AI/archway-commerce) ([`v0.1.0-beta.13`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.13)) with `./scripts/quickstart.sh --prebuilt`, export the local `cmk_...` demo owner key printed by quickstart as `ARCHWAY_OWNER_KEY`, and run `node examples/tour.ts --strict --refund` for the repeatable Admin-verified checkout and cleanup refund. As a separate zero-key alternative, `node examples/tour.ts` completes the hosted checkout walkthrough without `ARCHWAY_OWNER_KEY` and creates a non-refunded demo order.
 
 ---
 
@@ -22,8 +33,31 @@ This script is a self-contained local reference simulation and does not call liv
 | | |
 |---|---|
 | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-commerce/main/docs/assets/storefront-themes.png" alt="Archway Commerce starter storefront themes" width="420" />](https://github.com/Archway-AI/archway-commerce)<br />[**Archway Commerce**](https://github.com/Archway-AI/archway-commerce)<br />Self-hosted headless commerce engine ([`v0.1.0-beta.13`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.13) developer beta) with an [auto-generated Shopify `2026-10` compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries), [bounded exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md), Rust and WASM functions, and 0% revenue share. | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-flows/main/docs/assets/studio-code-editor.png" alt="Archway Flows Studio QuickJS fraud scoring and Action Ledger approval canvas" width="420" />](https://github.com/Archway-AI/archway-flows)<br />[**Archway Flows**](https://github.com/Archway-AI/archway-flows)<br />Durable automation engine on Temporal, Rust, QuickJS-NG sandbox, Flows Studio, and Action Ledger approvals. |
-| [<img src="https://raw.githubusercontent.com/Archway-AI/archway-crm/main/docs/assets/crm-deal-room-portal.png" alt="Archway CRM interactive buyer deal-room portal" width="420" />](https://github.com/Archway-AI/archway-crm)<br />[**Archway CRM**](https://github.com/Archway-AI/archway-crm)<br />B2B AI CRM with 103 forced PostgreSQL 18 RLS tables, Rust and WASM query kernel, 94 MCP tools, and a [live deal-room portal demo](https://portals.crm.archwayai.com/q/demo). | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-connections/main/docs/assets/connections-studio.png" alt="Archway Connections Operator Studio event inspector" width="420" />](https://github.com/Archway-AI/archway-connections)<br />[**Archway Connections**](https://github.com/Archway-AI/archway-connections)<br />Self-hosted event router and composable CDP with 26 first-party destinations, 6 polyglot SDKs, and deterministic replay. |
+| [<img src="https://raw.githubusercontent.com/Archway-AI/archway-crm/main/docs/assets/crm-deal-room-portal.png" alt="Archway CRM interactive buyer deal-room portal" width="420" />](https://github.com/Archway-AI/archway-crm)<br />[**Archway CRM**](https://github.com/Archway-AI/archway-crm)<br />B2B AI CRM ([`v2.6.1`](https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1)) with PostgreSQL 18 forced RLS ([live schema docs](https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md)), Rust and WASM query kernel, 94 MCP tools, and a [live deal-room portal demo](https://portals.crm.archwayai.com/q/demo). | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-connections/main/docs/assets/connections-studio.png" alt="Archway Connections Operator Studio event inspector" width="420" />](https://github.com/Archway-AI/archway-connections)<br />[**Archway Connections**](https://github.com/Archway-AI/archway-connections)<br />Self-hosted event router and composable CDP with 26 first-party destinations, 6 polyglot SDKs, and deterministic replay. |
 | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-reviews/main/docs/assets/widgets-showcase.png" alt="Archway Reviews Shadow-DOM storefront widgets" width="420" />](https://github.com/Archway-AI/archway-reviews)<br />[**Archway Reviews**](https://github.com/Archway-AI/archway-reviews)<br />Product reviews, Q&A, verified-buyer proofs, and Shadow-DOM widgets under 25 KB gzipped with zero per-order fees. | [<img src="https://raw.githubusercontent.com/Archway-AI/archway-convert/main/docs/assets/convert-admin.png" alt="Archway Convert admin console with holdout-lift experiments" width="420" />](https://github.com/Archway-AI/archway-convert)<br />[**Archway Convert**](https://github.com/Archway-AI/archway-convert)<br />Storefront upsells and holdout-lift experiments on a Rust and WASM rules kernel and Shopify Functions under 256 KiB. |
+
+---
+
+## Standalone vs Archway Estate Interoperability & 1-Click Codespaces
+
+Every Archway engine and `@archwayai/*` package is built to work standalone without adopting the rest of the estate, while sharing versioned contracts when you compose multiple engines together.
+
+| Mode | How teams adopt it | Contract boundary |
+|---|---|---|
+| **Standalone (zero lock-in)** | Drop `@archwayai/action-ledger` into any agent runtime, run `archway-connections` alongside Shopify or Segment-style producers, add `archway-reviews` or `archway-convert` to an existing storefront, or install `archway-data` and `archway-kb` as standalone native binaries. | Standard HTTP, GraphQL, MCP `stdio`, npm packages, and single-host Docker Compose or native binaries with zero cross-repo runtime coupling. |
+| **Archway Estate (composed)** | Combine engines through explicit versioned envelopes rather than shared mutable databases: storefronts emit `archway.event.v1` through `archway-connections`, durable jobs in `archway-flows` and agents propose high-risk mutations to `archway-action-ledger`, and single-use `war_v1` warrants authorize governed calls against `archway-commerce` or external APIs. | `archway.event.v1` consent-gated routing, RFC 8785 canonical payload digests + `war_v1` warrants + offline SHA-256 receipts, PostgreSQL 18 `FORCE ROW LEVEL SECURITY` (`@archwayai/pg-scope`), `@archwayai/config-kit` config-as-code, and 28 non-colliding loopback ports in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json). |
+
+### 1-Click GitHub Codespaces
+
+Repositories with a verified `.devcontainer/devcontainer.json` on `main` can launch directly in a browser workspace with one click:
+
+| Repository | Launch workspace |
+|---|---|
+| [`archway-action-ledger`](https://github.com/Archway-AI/archway-action-ledger) | [Open in GitHub Codespaces](https://codespaces.new/Archway-AI/archway-action-ledger?quickstart=1) |
+| [`archway-kb`](https://github.com/Archway-AI/archway-kb) | [Open in GitHub Codespaces](https://codespaces.new/Archway-AI/archway-kb?quickstart=1) |
+| [`archway-connections`](https://github.com/Archway-AI/archway-connections) | [Open in GitHub Codespaces](https://codespaces.new/Archway-AI/archway-connections?quickstart=1) |
+| [`archway-convert`](https://github.com/Archway-AI/archway-convert) | [Open in GitHub Codespaces](https://codespaces.new/Archway-AI/archway-convert?quickstart=1) |
+| [`archway-flows`](https://github.com/Archway-AI/archway-flows) | [Open in GitHub Codespaces](https://codespaces.new/Archway-AI/archway-flows?quickstart=1) |
 
 ---
 
@@ -46,7 +80,7 @@ flowchart LR
 
   subgraph ENGINES["Growth OS engines"]
     COM["archway-commerce (Shopify 2026-10 subset)"]
-    CRM["archway-crm (103 forced RLS tables, Deal Rooms)"]
+    CRM["archway-crm (PostgreSQL 18 FORCE RLS, Deal Rooms)"]
     REV["archway-reviews (Widgets under 25 KB gzipped)"]
     CONV["archway-convert (Experiments, Upsells)"]
     FLOW["archway-flows (Temporal, QuickJS-NG)"]
@@ -294,14 +328,14 @@ Configure the server in any MCP-compatible client. It is listed on the Official 
 
 ## Public open-source scope vs private companions
 
-Archway publishes 13 core Growth OS repositories plus 3 companion public repositories (16 total in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json)). Core multi-tenant engines enforce PostgreSQL 18 `FORCE ROW LEVEL SECURITY` across 555 tables in the six core public schemas, while Action Ledger uses PostgreSQL 18 Alpine in its local Compose file.
+Archway publishes 13 core Growth OS repositories plus 3 companion public repositories (16 total in [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json)). Core multi-tenant engines enforce PostgreSQL 18 `FORCE ROW LEVEL SECURITY` across every tenant table (see each repository's database docs for live schema counts), while Action Ledger uses PostgreSQL 18 Alpine in its local Compose file.
 
 ### Core Growth OS repositories (13, Apache-2.0)
 
 | Repository | Focus |
 |---|---|
 | [`archway-commerce`](https://github.com/Archway-AI/archway-commerce) | Self-hosted headless commerce engine ([`v0.1.0-beta.13`](https://github.com/Archway-AI/archway-commerce/releases/tag/v0.1.0-beta.13) developer beta, `ARCHWAY_ALLOW_LIVE_PAYMENTS=0` by default), hosted checkout, merchant admin, `@archway/commerce-cli`, `@archway-ai/mcp`, [auto-generated Shopify `2026-10` compatibility matrix](https://github.com/Archway-AI/archway-commerce/blob/main/docs/compatibility-matrix.md) (`437` implemented, `98` conditional, `49` refused across `584` entries; Admin GraphQL `370` implemented, `85` conditional), Rust and WASM functions, GitHub-repo apps, 3 public reference conformance suites, 3 runnable example apps, 7 Storefront cart + 23 Customer Account fixtures (`111` Storefront with optional companion oracle), 231 forced RLS tables, and 0% revenue share. [Bounded exclusions](https://github.com/Archway-AI/archway-commerce/blob/main/docs/shopify-compatibility.md) omit Liquid themes, Shop Pay, Shopify POS, and legacy REST parity. |
-| [`archway-crm`](https://github.com/Archway-AI/archway-crm) | Agent-driven B2B CRM (`v2.6.1` release; `main` at 103 forced PostgreSQL 18 RLS tables across 38 migrations `0001` through `0038`, 104 tables total including `crm_schema_migrations`), Rust and WASM query kernel, Next.js 16, Astro 5 deal-room portals, and a default-deny 94-tool MCP `2025-06-18` server. |
+| [`archway-crm`](https://github.com/Archway-AI/archway-crm) | Agent-driven B2B CRM ([`v2.6.1`](https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1) release; PostgreSQL 18 `FORCE ROW LEVEL SECURITY` on every tenant table, see [`docs/database.md`](https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md) for live `main` migration and table counts), Rust and WASM query kernel, Next.js 16, Astro 5 deal-room portals, and a default-deny 94-tool MCP `2025-06-18` server. |
 | [`archway-flows`](https://github.com/Archway-AI/archway-flows) | Durable, governed automation engine on Temporal, Rust, QuickJS-NG sandbox, 12 forced PostgreSQL 18 RLS tables, MCP, and Action Ledger. |
 | [`archway-data`](https://github.com/Archway-AI/archway-data) | Single-binary Rust ELT engine (`v0.3.0`), warm dlt worker pool, native REST, SQL, and CDC connectors, embedded DuckDB DAG executor, and MCP server. |
 | [`archway-kb`](https://github.com/Archway-AI/archway-kb) | Governed knowledge engine (`archway.kb.v1`, [`v0.1.1`](https://github.com/Archway-AI/archway-kb/releases/tag/v0.1.1) prebuilt macOS and Linux binaries with `SHA256SUMS.txt` and `archway-kb.rb`), Rust CLI, MCP, and HTTP server, PostgreSQL 18 forced RLS contract, and browser Knowledge Studio. |
@@ -318,7 +352,7 @@ Archway publishes 13 core Growth OS repositories plus 3 companion public reposit
 
 - [`archway-connections-swift`](https://github.com/Archway-AI/archway-connections-swift) (Apache-2.0) distributes the Swift Package Manager iOS and macOS SDK synchronized from `archway-connections/sdks/ios`.
 - [`context-relay`](https://github.com/Archway-AI/context-relay) (MIT) provides an evidence-preserving context compression CLI for agent workflows.
-- [`.github`](https://github.com/Archway-AI/.github) (Apache-2.0) hosts this organization profile, SHA-pinned composite GitHub Actions, the single-source [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json), and the [Growth OS order-flow local reference simulation](https://github.com/Archway-AI/.github/tree/main/demos/growth-os-order-flow).
+- [`.github`](https://github.com/Archway-AI/.github) (Apache-2.0) hosts this organization profile, SHA-pinned composite GitHub Actions, the single-source [catalog.json](https://github.com/Archway-AI/.github/blob/main/catalog.json), the fast offline [Growth OS order-flow local reference simulation](https://github.com/Archway-AI/.github/tree/main/demos/growth-os-order-flow), and the [Growth OS live multi-engine Docker + PostgreSQL 18 runner](https://github.com/Archway-AI/.github/tree/main/demos/growth-os-live).
 
 ### Private Cloud and Enterprise companions (not open source)
 

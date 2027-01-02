@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Fail-closed verifier for catalog.json, profile/README.md, and demos/growth-os-order-flow/README.md.
+ * Fail-closed verifier for catalog.json, profile/README.md,
+ * demos/growth-os-order-flow/README.md, and demos/growth-os-live/README.md.
  * Zero external dependencies. Requires Node 24+.
  */
 
@@ -15,6 +16,8 @@ const CATALOG_PATH = path.join(REPO_ROOT, "catalog.json");
 const PROFILE_README_PATH = path.join(REPO_ROOT, "profile", "README.md");
 const DEMO_README_PATH = path.join(REPO_ROOT, "demos", "growth-os-order-flow", "README.md");
 const DEMO_SCRIPT_PATH = path.join(REPO_ROOT, "demos", "growth-os-order-flow", "demo.mjs");
+const LIVE_DEMO_README_PATH = path.join(REPO_ROOT, "demos", "growth-os-live", "README.md");
+const LIVE_DEMO_SCRIPT_PATH = path.join(REPO_ROOT, "demos", "growth-os-live", "run.mjs");
 
 const FORBIDDEN_PATTERNS = [
   { label: "em dash", re: /\u2014/g },
@@ -86,6 +89,14 @@ function verifyCatalog(catalog) {
     const expectedUrl = `https://github.com/Archway-AI/${repo.name}`;
     if (repo.url !== expectedUrl) {
       fail(`catalog.json repository ${repo.name} url must be ${expectedUrl}, got ${repo.url}`);
+    }
+    if (repo.codespacesUrl !== undefined) {
+      const expectedCodespacesUrl = `https://codespaces.new/Archway-AI/${repo.name}?quickstart=1`;
+      if (repo.codespacesUrl !== expectedCodespacesUrl) {
+        fail(
+          `catalog.json repository ${repo.name} codespacesUrl must be ${expectedCodespacesUrl}, got ${repo.codespacesUrl}`,
+        );
+      }
     }
     if (!Array.isArray(repo.ports)) {
       fail(`catalog.json repository ${repo.name} ports must be an array`);
@@ -393,7 +404,7 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     }
   }
 
-  // 5. Key factual accuracy checks from Astra 6.3
+  // 5. Key factual accuracy checks & structural drift guards
   if (/60-second/i.test(profileMd)) {
     fail("profile/README.md must not make a universal 60-second startup claim");
   }
@@ -407,23 +418,83 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     fail("profile/README.md archway-data quickstart must not collide on ./archway-data path");
   }
 
+  // Structural CRM schema-count drift guard: cite latest release + live docs/database.md instead of hand-hardcoded main migration or table counts
   const crmRepo = repoByName.get("archway-crm");
-  if (crmRepo && crmRepo.forcedRlsTables !== null) {
-    if (!profileMd.includes(`${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`)) {
-      fail(
-        `profile/README.md must state CRM's verified ${crmRepo.forcedRlsTables} forced PostgreSQL 18 RLS tables`,
-      );
+  if (crmRepo) {
+    if (crmRepo.latestRelease) {
+      const crmReleaseUrl = `https://github.com/Archway-AI/archway-crm/releases/tag/${crmRepo.latestRelease}`;
+      if (!profileMd.includes(crmReleaseUrl)) {
+        fail(`profile/README.md must link Archway CRM release ${crmReleaseUrl}`);
+      }
     }
-    const staleCrmCounts = new Set([91, 93, 94, 102]);
-    const forcedCountRe = /\b(\d+) forced(?: PostgreSQL 18)? RLS tables\b/gi;
-    let forcedMatch;
-    while ((forcedMatch = forcedCountRe.exec(profileMd)) !== null) {
-      const count = Number.parseInt(forcedMatch[1], 10);
-      if (staleCrmCounts.has(count)) {
+    const crmDatabaseDocsUrl =
+      crmRepo.databaseDocsUrl || "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md";
+    if (!profileMd.includes(crmDatabaseDocsUrl)) {
+      fail(`profile/README.md must link ${crmDatabaseDocsUrl} for live archway-crm schema counts`);
+    }
+    if (/\bmigrations?\s+`0001`\s+through\s+`00\d+`/i.test(profileMd)) {
+      fail("profile/README.md must not hardcode fast-moving archway-crm main migration ranges; link docs/database.md instead");
+    }
+    // Extract every CRM description segment (table cells or standalone lines mentioning archway-crm / Archway CRM)
+    // and reject any hardcoded numeric forced-RLS table count or migration count structurally.
+    const crmSegments = [];
+    for (const line of profileMd.split("\n")) {
+      if (!/archway-crm|Archway CRM/i.test(line)) continue;
+      if (line.trim().startsWith("|")) {
+        const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
+        if (cells.length >= 2 && /`archway-crm`/.test(cells[0])) {
+          crmSegments.push(cells.join(" | "));
+        } else {
+          for (const cell of cells) {
+            if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+          }
+        }
+      } else {
+        crmSegments.push(line);
+      }
+    }
+    for (const segment of crmSegments) {
+      const normalized = segment.replace(/`/g, "");
+      const forcedMatch = /\b(\d+)\s+forced(?:\s+PostgreSQL\s+18)?\s+RLS\s+tables?\b/i.exec(normalized);
+      if (forcedMatch) {
         fail(
-          `profile/README.md still contains stale CRM forced-RLS count (${count}), expected ${crmRepo.forcedRlsTables}`,
+          `profile/README.md must not hardcode numeric CRM forced-RLS count (${forcedMatch[1]}); link archway-crm/docs/database.md instead`,
         );
       }
+      const migMatch = /\b(\d+)\s+migrations?\b/i.exec(normalized);
+      if (migMatch) {
+        fail(
+          `profile/README.md must not hardcode numeric CRM migration count (${migMatch[1]}); link archway-crm/docs/database.md instead`,
+        );
+      }
+    }
+  }
+
+  // Structural 1-Click Codespaces guard: every codespaces.new link must match catalog.json 1-to-1
+  const expectedCodespaces = new Map(
+    catalog.publicRepositories
+      .filter((r) => typeof r.codespacesUrl === "string")
+      .map((r) => [r.name, r.codespacesUrl]),
+  );
+  const codespacesRe = /https:\/\/codespaces\.new\/Archway-AI\/([A-Za-z0-9._-]+)(\?[^\s)"]*)?/g;
+  const seenCodespaces = new Map();
+  let csMatch;
+  while ((csMatch = codespacesRe.exec(profileMd)) !== null) {
+    const fullUrl = csMatch[0];
+    const repoName = csMatch[1];
+    seenCodespaces.set(repoName, fullUrl);
+    const expectedUrl = expectedCodespaces.get(repoName);
+    if (!expectedUrl) {
+      fail(
+        `profile/README.md links GitHub Codespaces for ${repoName}, which does not declare codespacesUrl in catalog.json`,
+      );
+    } else if (fullUrl !== expectedUrl) {
+      fail(`profile/README.md Codespaces URL for ${repoName} is ${fullUrl}, expected ${expectedUrl}`);
+    }
+  }
+  for (const [repoName, expectedUrl] of expectedCodespaces.entries()) {
+    if (!seenCodespaces.has(repoName)) {
+      fail(`profile/README.md is missing verified 1-click Codespaces link ${expectedUrl}`);
     }
   }
 
@@ -441,9 +512,12 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     fail("profile/README.md must document ./scripts/demo-live.sh for both Archway Reviews and Archway Convert");
   }
 
-  const topLines = profileMd.split("\n").slice(0, 50).join("\n");
+  const topLines = profileMd.split("\n").slice(0, 60).join("\n");
   if (!topLines.includes("demos/growth-os-order-flow")) {
-    fail("profile/README.md must link demos/growth-os-order-flow prominently within the first 50 lines");
+    fail("profile/README.md must link demos/growth-os-order-flow prominently within the first 60 lines");
+  }
+  if (!topLines.includes("demos/growth-os-live")) {
+    fail("profile/README.md must link demos/growth-os-live prominently within the first 60 lines");
   }
 
   for (const companion of catalog.privateCompanions) {
@@ -458,6 +532,8 @@ function main() {
   const profileMd = readUtf8(PROFILE_README_PATH);
   const demoMd = readUtf8(DEMO_README_PATH);
   const demoScript = readUtf8(DEMO_SCRIPT_PATH);
+  const liveDemoMd = readUtf8(LIVE_DEMO_README_PATH);
+  const liveDemoScript = readUtf8(LIVE_DEMO_SCRIPT_PATH);
 
   let catalog = null;
   if (catalogRaw !== null) {
@@ -478,8 +554,14 @@ function main() {
   if (demoMd !== null) {
     verifyLinksAndHygiene(DEMO_README_PATH, demoMd);
   }
+  if (liveDemoMd !== null) {
+    verifyLinksAndHygiene(LIVE_DEMO_README_PATH, liveDemoMd);
+  }
   if (demoScript !== null && /<cmk_/.test(demoScript)) {
     fail("demos/growth-os-order-flow/demo.mjs: contains unquoted angle-bracket cmk placeholder");
+  }
+  if (liveDemoScript !== null && /<cmk_/.test(liveDemoScript)) {
+    fail("demos/growth-os-live/run.mjs: contains unquoted angle-bracket cmk placeholder");
   }
   if (profileMd !== null && demoMd !== null && catalog !== null && catalogState) {
     verifyProfileAgainstCatalog(profileMd, demoMd, catalog, catalogState.repoByName);
@@ -500,10 +582,12 @@ function main() {
     0,
   );
   const singleHostAndAppPorts = totalPorts - devOnlyPorts;
+  const codespacesCount = catalog.publicRepositories.filter((r) => typeof r.codespacesUrl === "string").length;
   console.log(
     `verify-profile PASS: ${catalog.publicRepositories.length} public repos, ` +
       `${catalog.privateCompanions.length} private companions disclosed, ` +
       `${catalog.npmPackages.length} npm packages verified, ` +
+      `${codespacesCount} verified 1-click Codespaces repos, ` +
       `${totalPorts} cataloged ports verified across ${stacksWithPorts} stacks (${singleHostAndAppPorts} single-host/app, ${devOnlyPorts} dev-only, 0 collisions), ` +
       `0 broken local/self-repo links (external links checked by URL format only, not live HTTP), 0 hygiene violations.`,
   );

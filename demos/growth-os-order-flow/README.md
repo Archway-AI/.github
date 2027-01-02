@@ -1,10 +1,12 @@
 # Growth OS order-flow local reference simulation
 
-This script is a self-contained local reference simulation of the four-engine order, consent, approval, and receipt architecture. It uses Node 24 built-in modules on local loopback ephemeral ports with zero external dependencies, Docker containers, databases, or credentials.
+This script is a fast 2-second offline local reference simulation of the four-engine order, consent, approval, and receipt architecture. It uses Node 24 built-in modules on local loopback ephemeral ports with zero external dependencies, Docker containers, databases, or credentials.
 
 ## Scope
 
 The script starts four local loopback HTTP reference servers to model how Commerce, Connections, Flows, and Action Ledger exchange data and enforce invariants. It does not start PostgreSQL, Temporal, or the Rust workers, and it does not speak every live product HTTP route from the Docker Compose stacks.
+
+To run the real multi-engine stack against live Docker containers and PostgreSQL 18 across **Archway Commerce `v0.1.0-beta.13`**, **Archway Connections**, and **Archway Action Ledger**, use the sibling [Growth OS live multi-engine runner](../growth-os-live/README.md) (`demos/growth-os-live/run.mjs`).
 
 ## Run the local reference simulation
 
@@ -21,7 +23,7 @@ node archway-reference-demo/demos/growth-os-order-flow/demo.mjs --json
 
 ## Run a real live transaction with Archway Commerce
 
-For a real end-to-end transaction against Docker and PostgreSQL 18, run [Archway Commerce](https://github.com/Archway-AI/archway-commerce) (`v0.1.0-beta.13`) with its repeatable strict checkout and cleanup refund tour.
+For a real end-to-end transaction against Docker and PostgreSQL 18, run either the [live multi-engine runner](../growth-os-live/README.md) (`node demos/growth-os-live/run.mjs`) or [Archway Commerce](https://github.com/Archway-AI/archway-commerce) (`v0.1.0-beta.13`) directly with its repeatable strict checkout and cleanup refund tour:
 
 ```bash
 git clone --depth 1 --branch v0.1.0-beta.13 \
