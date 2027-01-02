@@ -272,23 +272,117 @@ const HTML_INLINE_TAG_RE = new RegExp(
   "gi",
 );
 
+function isStandaloneLinkTitle(raw) {
+  const s = raw.trim();
+  if (s.length < 2) return false;
+  const opener = s[0];
+  const closer = opener === '"' ? '"' : opener === "'" ? "'" : opener === "(" ? ")" : null;
+  if (!closer) return false;
+  for (let i = 1; i < s.length; i += 1) {
+    if (s[i] === "\\") {
+      if (i + 1 >= s.length) return false;
+      i += 1;
+      continue;
+    }
+    if (opener === "(" && s[i] === "(") return false;
+    if (s[i] === closer) return i === s.length - 1;
+  }
+  return false;
+}
+
+function parseLinkDefTarget(raw) {
+  const s = raw.trim();
+  if (s.length === 0) return { valid: false, hasTitle: false };
+  let i = 0;
+
+  if (s[0] === "<") {
+    let closed = false;
+    i = 1;
+    while (i < s.length) {
+      if (s[i] === "\\") {
+        if (i + 1 >= s.length) return { valid: false, hasTitle: false };
+        i += 2;
+        continue;
+      }
+      if (s[i] === "<") return { valid: false, hasTitle: false };
+      if (s[i] === ">") {
+        closed = true;
+        i += 1;
+        break;
+      }
+      i += 1;
+    }
+    if (!closed) return { valid: false, hasTitle: false };
+  } else {
+    let parenDepth = 0;
+    while (i < s.length && !/\s/.test(s[i])) {
+      const code = s.charCodeAt(i);
+      if (code < 0x20 || code === 0x7f) return { valid: false, hasTitle: false };
+      if (s[i] === "\\") {
+        if (i + 1 >= s.length) return { valid: false, hasTitle: false };
+        i += 2;
+        continue;
+      }
+      if (s[i] === "(") {
+        parenDepth += 1;
+      } else if (s[i] === ")") {
+        parenDepth -= 1;
+        if (parenDepth < 0) return { valid: false, hasTitle: false };
+      }
+      i += 1;
+    }
+    if (i === 0 || parenDepth !== 0) return { valid: false, hasTitle: false };
+  }
+
+  if (i === s.length) return { valid: true, hasTitle: false };
+  if (!/\s/.test(s[i])) return { valid: false, hasTitle: false };
+  return { valid: isStandaloneLinkTitle(s.slice(i)), hasTitle: true };
+}
+
 function extractLinkRefLabels(markdown) {
   const labels = new Set();
   const lines = markdown.split("\n");
   const fence = { char: null, len: 0 };
+  let canStartLinkDef = true;
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = lines[i].trim();
-    if (updateFenceState(trimmed, fence)) continue;
-    if (fence.char !== null) continue;
-    const defMatch = /^ {0,3}\[((?:\\.|[^\]\\\n])+)\]:(.*)$/.exec(lines[i]);
-    if (!defMatch) continue;
-    const rest = defMatch[2].trim();
-    const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : "";
-    const hasDestination =
-      rest.length > 0 || (nextLine.length > 0 && !/^(?:`{3,}|~{3,}|#{1,6}\s|\[[^\]\n]+\]:)/.test(nextLine));
-    if (hasDestination) {
-      labels.add(normalizeRefLabel(defMatch[1]));
+    if (updateFenceState(trimmed, fence)) {
+      canStartLinkDef = fence.char === null;
+      continue;
     }
+    if (fence.char !== null) continue;
+    if (trimmed === "" || trimmed.startsWith("|") || /^(?:#{1,6}(?:\s|$)|[-*_]{3,}\s*$)/.test(trimmed)) {
+      canStartLinkDef = true;
+      continue;
+    }
+    if (canStartLinkDef) {
+      const defMatch = /^ {0,3}\[((?:\\.|[^\[\]\\\n])+)\]:(.*)$/.exec(lines[i]);
+      if (defMatch) {
+        const normalizedLabel = normalizeRefLabel(defMatch[1]);
+        const rest = defMatch[2].trim();
+        let target = null;
+        let targetLine = i;
+        if (rest.length > 0) {
+          target = parseLinkDefTarget(rest);
+        } else if (i + 1 < lines.length) {
+          const nextTrimmed = lines[i + 1].trim();
+          if (!/^(?:`{3,}|~{3,}|#{1,6}(?:\s|$))/.test(nextTrimmed)) {
+            target = parseLinkDefTarget(nextTrimmed);
+            if (target.valid) targetLine = i + 1;
+          }
+        }
+        if (normalizedLabel.length > 0 && target && target.valid) {
+          labels.add(normalizedLabel);
+          i = targetLine;
+          if (!target.hasTitle && i + 1 < lines.length && isStandaloneLinkTitle(lines[i + 1])) {
+            i += 1;
+          }
+          canStartLinkDef = true;
+          continue;
+        }
+      }
+    }
+    canStartLinkDef = false;
   }
   return labels;
 }

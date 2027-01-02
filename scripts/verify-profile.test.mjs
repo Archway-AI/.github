@@ -235,6 +235,37 @@ test("rejects Astra 6.3 Round-9 Markdown-formatted CRM drift strings and inline 
     shortcutKeyRowErrors.some((err) => /numeric CRM table count/i.test(err)),
     `expected shortcut key row failure, got: ${JSON.stringify(shortcutKeyRowErrors)}`,
   );
+
+  const malformedDefSnippet = [
+    "https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1",
+    "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md",
+    "Archway CRM [schema][38 SQL migrations] and [tables][103 forced-RLS tables]",
+    "",
+    "[38 SQL migrations]: invalid destination with spaces",
+    "",
+    '[103 forced-RLS tables]: https://example.com "title" trailing',
+  ].join("\n");
+  const malformedDefErrors = verifyCrmDrift(malformedDefSnippet, crmRepo);
+  assert.ok(
+    malformedDefErrors.some((err) => /numeric CRM migration count/i.test(err)),
+    `expected malformed ref definition migration failure, got: ${JSON.stringify(malformedDefErrors)}`,
+  );
+  assert.ok(
+    malformedDefErrors.some((err) => /numeric CRM table count/i.test(err)),
+    `expected malformed ref definition table failure, got: ${JSON.stringify(malformedDefErrors)}`,
+  );
+
+  const interruptedParagraphDef = [
+    "https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1",
+    "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md",
+    "Archway CRM [schema][38 SQL migrations]",
+    "[38 SQL migrations]: https://example.com/database.md",
+  ].join("\n");
+  const interruptedErrors = verifyCrmDrift(interruptedParagraphDef, crmRepo);
+  assert.ok(
+    interruptedErrors.some((err) => /numeric CRM migration count/i.test(err)),
+    `expected paragraph-interrupted ref definition to remain unresolved, got: ${JSON.stringify(interruptedErrors)}`,
+  );
 });
 
 test("allows legitimate non-volatile CRM wording, sibling non-CRM cells, and static non-CRM engine counts", () => {
