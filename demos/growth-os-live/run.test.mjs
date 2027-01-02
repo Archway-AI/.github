@@ -22,6 +22,7 @@ import {
   resolveApprovalReceipts,
   resolveCommerceImageTag,
   runAsync,
+  spawnManaged,
   validateConfig,
   waitHealthy,
   writeReceiptFile,
@@ -441,4 +442,11 @@ test("runAsync terminates child process tree promptly on abort without hanging o
   );
   const elapsed = performance.now() - t0;
   assert.ok(elapsed < 4000, `Expected runAsync to abort and reap subprocess tree promptly, took ${elapsed}ms`);
+});
+
+test("spawnManaged handles child launch errors cleanly so caller teardown still runs", async () => {
+  const proc = spawnManaged("missing-service", "__nonexistent_archway_binary_for_test__", []);
+  await assert.rejects(() => proc.waitForSpawn(), /Failed to start missing-service/);
+  assert.throws(() => proc.assertRunning(), /Failed to start missing-service/);
+  await assert.doesNotReject(() => proc.stop());
 });

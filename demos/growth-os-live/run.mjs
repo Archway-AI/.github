@@ -769,17 +769,21 @@ async function fetchGql(url, headers, query, variables = {}, signal = null) {
   return res.json;
 }
 
-export async function waitHealthy(url, label, timeoutMs = 30_000, signal = null) {
+export async function waitHealthy(url, label, timeoutMs = 30_000, signal = null, managedProc = null) {
   const deadline = Date.now() + timeoutMs;
   let lastErr = "timeout";
   while (true) {
     throwIfAborted(signal);
+    if (managedProc) managedProc.assertRunning();
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
 
     const controller = new AbortController();
     const onParentAbort = () => controller.abort(signal.reason);
     if (signal) signal.addEventListener("abort", onParentAbort, { once: true });
+    const unsubProcFail = managedProc
+      ? managedProc.onFailure((err) => controller.abort(err))
+      : null;
     const timer = setTimeout(() => controller.abort(new Error("request timeout")), remainingMs);
     try {
       const r = await fetch(url, { signal: controller.signal });
@@ -794,10 +798,12 @@ export async function waitHealthy(url, label, timeoutMs = 30_000, signal = null)
       lastErr = `HTTP ${r.status}`;
     } catch (err) {
       throwIfAborted(signal);
+      if (managedProc) managedProc.assertRunning();
       lastErr = err instanceof Error ? err.message : String(err);
     } finally {
       clearTimeout(timer);
       if (signal) signal.removeEventListener("abort", onParentAbort);
+      if (unsubProcFail) unsubProcFail();
     }
 
     const sleepMs = Math.min(150, deadline - Date.now());
@@ -807,27 +813,88 @@ export async function waitHealthy(url, label, timeoutMs = 30_000, signal = null)
   throw new Error(`${label} at ${url} did not become healthy within ${timeoutMs}ms (${lastErr})`);
 }
 
-function spawnManaged(name, cmd, args, opts = {}) {
+export function spawnManaged(name, cmd, args, opts = {}) {
   const child = spawn(cmd, args, {
     stdio: ["ignore", "pipe", "pipe"],
     ...opts,
   });
   let stdout = "";
   let stderr = "";
-  child.stdout.on("data", (d) => {
+  let spawned = false;
+  let stopping = false;
+  let failureError = null;
+  const failureListeners = new Set();
+  const spawnWaiters = [];
+
+  const notifyFailure = (err) => {
+    if (!failureError) {
+      failureError = err;
+    }
+    while (spawnWaiters.length > 0) {
+      const waiter = spawnWaiters.shift();
+      waiter.reject(failureError);
+    }
+    for (const cb of failureListeners) {
+      cb(failureError);
+    }
+    failureListeners.clear();
+  };
+
+  child.on("spawn", () => {
+    spawned = true;
+    while (spawnWaiters.length > 0) {
+      const waiter = spawnWaiters.shift();
+      waiter.resolve();
+    }
+  });
+  child.on("error", (err) => {
+    notifyFailure(new Error(`Failed to start ${name} (${cmd}): ${err.message}`, { cause: err }));
+  });
+  child.on("exit", (code, sig) => {
+    if (!stopping) {
+      notifyFailure(
+        new Error(`${name} exited unexpectedly (code=${code ?? "null"}, signal=${sig ?? "null"})`),
+      );
+    }
+  });
+  child.stdout?.on("data", (d) => {
     stdout += String(d);
   });
-  child.stderr.on("data", (d) => {
+  child.stderr?.on("data", (d) => {
     stderr += String(d);
   });
+
   return {
     name,
     child,
     getStdout: () => stdout,
     getStderr: () => stderr,
+    waitForSpawn() {
+      if (failureError) return Promise.reject(failureError);
+      if (spawned) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        spawnWaiters.push({ resolve, reject });
+      });
+    },
+    assertRunning() {
+      if (failureError) throw failureError;
+    },
+    onFailure(cb) {
+      if (failureError) {
+        cb(failureError);
+        return () => {};
+      }
+      failureListeners.add(cb);
+      return () => failureListeners.delete(cb);
+    },
     async stop() {
-      if (child.exitCode !== null) return;
-      child.kill("SIGTERM");
+      stopping = true;
+      if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        return;
+      }
       await new Promise((resolve) => {
         const timer = setTimeout(() => {
           try {
@@ -1535,7 +1602,8 @@ volumes:
       },
     );
     managedProcs.push(connApiProc);
-    const connHealth = await waitHealthy(`${connApiBaseUrl}/healthz`, "Connections API", 25_000, signal);
+    await connApiProc.waitForSpawn();
+    const connHealth = await waitHealthy(`${connApiBaseUrl}/healthz`, "Connections API", 25_000, signal, connApiProc);
 
     const connAdminHeaders = {
       authorization: `Bearer ${connAdminKey}`,
@@ -1622,11 +1690,13 @@ volumes:
       },
     );
     managedProcs.push(connWorkerProc);
+    await connWorkerProc.waitForSpawn();
     const workerHealth = await waitHealthy(
       `http://127.0.0.1:${connectionsWorkerMetricsPort}/healthz`,
       "Connections Worker",
       25_000,
       signal,
+      connWorkerProc,
     );
 
     const orderEventId = `order_completed_1001_${randomBytes(4).toString("hex")}`;
@@ -1964,7 +2034,8 @@ volumes:
       },
     );
     managedProcs.push(alProc);
-    const alHealth = await waitHealthy(`${alOrigin}/health`, "Action Ledger API", 25_000, signal);
+    await alProc.waitForSpawn();
+    const alHealth = await waitHealthy(`${alOrigin}/health`, "Action Ledger API", 25_000, signal, alProc);
 
     const alStdout = alProc.getStdout();
     const alKeyMatch = /ACTION_LEDGER_API_KEY=(al_(?:dev|live)_\S+)/.exec(alStdout);
