@@ -231,11 +231,11 @@ export function verifyLinksAndHygiene(filePath, content, errors = []) {
 }
 
 const CRM_TABLE_COUNT_RE =
-  /\b(\d+)[\s-]+(?:forced[\s-]+(?:(?:postgresql|pg)[\s-]*18[\s-]+)?rls(?:[\s-]+[a-z0-9]+){0,4}[\s-]+tables?|(?:(?:total|public|tenant|rls|schema|database)[\s-]+){0,2}tables?)\b/gi;
-const CRM_MIGRATION_COUNT_RE = /\b(\d+)[\s-]+(?:[a-z0-9]+[\s-]+){0,2}migrations?\b/gi;
+  /\b(\d+)[\s-]+(?:forced[\s-]+(?:(?:postgresql|pg)[\s-]*18[\s-]+)?rls(?:[\s-]+(?:(?:postgresql|pg)[\s-]+18|[a-z][a-z0-9]*)){0,4}[\s-]+tables?|(?:(?:total|public|tenant|rls|schema|database)[\s-]+){0,2}tables?)\b/gi;
+const CRM_MIGRATION_COUNT_RE = /\b(\d+)[\s-]+(?:[a-z][a-z0-9]*[\s-]+){0,2}migrations?\b/gi;
 const CRM_MIGRATION_RANGE_RE = /\b0001\s*(?:\.\.|through|to|-)\s*00\d+\b/i;
 const CRM_MCP_TOOL_COUNT_RE =
-  /\b(\d+)(?:\/\d+)?[\s-]+(?:(?:[a-z]+[\s-]+){0,3}mcp(?:[\s-]+\d{4}-\d{2}-\d{2})?[\s-]+tools?|tools?[\s-]+mcp)\b|\bmcp\b[^\n.;|]{0,24}\(\s*(\d+)(?:\/\d+)?[\s-]+tools?\s*\)/gi;
+  /\b(\d+)(?:\/\d+)?[\s-]+(?:(?:[a-z]+[\s-]+){0,3}mcp(?:[\s-]+\d{4}-\d{2}-\d{2})?[\s-]+tools?|tools?[\s-]+mcp)\b|\bmcp\b[^\n.;|]{0,36}(?<!\d-)(?<!\.)\b(\d+)(?:\/\d+)?[\s-]+(?:[a-z]+[\s-]+){0,2}tools?\b/gi;
 
 function isVersionOrProductPrefix(text, index) {
   const before = text.slice(Math.max(0, index - 24), index);
@@ -245,14 +245,27 @@ function isVersionOrProductPrefix(text, index) {
 export function extractCrmSegments(profileMd) {
   const crmSegments = [];
   let crmSectionLevel = null;
-  let inFence = false;
+  let fenceChar = null;
+  let fenceLen = 0;
   for (const line of profileMd.split("\n")) {
     const trimmed = line.trim();
-    if (/^```/.test(trimmed)) {
-      inFence = !inFence;
+    const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      const rest = fenceMatch[2].trim();
+      if (fenceChar === null) {
+        if (marker[0] !== "`" || !rest.includes("`")) {
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+        }
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && rest === "") {
+        fenceChar = null;
+        fenceLen = 0;
+      }
       if (crmSectionLevel !== null) crmSegments.push(line);
       continue;
     }
+    const inFence = fenceChar !== null;
     if (!inFence) {
       const headingMatch = /^(#{1,6})\s+/.exec(trimmed);
       if (headingMatch) {
@@ -260,8 +273,12 @@ export function extractCrmSegments(profileMd) {
         if (/archway-crm|Archway CRM/i.test(trimmed)) {
           crmSectionLevel = crmSectionLevel === null ? level : Math.min(crmSectionLevel, level);
           crmSegments.push(line);
-        } else if (crmSectionLevel !== null && level <= crmSectionLevel) {
-          crmSectionLevel = null;
+        } else if (crmSectionLevel !== null) {
+          if (level <= crmSectionLevel) {
+            crmSectionLevel = null;
+          } else {
+            crmSegments.push(line);
+          }
         }
         continue;
       }
@@ -277,7 +294,7 @@ export function extractCrmSegments(profileMd) {
       const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
       if (
         inCrmSection ||
-        (cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\(/i.test(cells[0]))
+        (cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\([^)]+\)$/i.test(cells[0]))
       ) {
         crmSegments.push(cells.join(" | "));
       } else {
@@ -308,11 +325,6 @@ export function verifyCrmDrift(profileMd, crmRepo, errors = []) {
     fail(`profile/README.md must link ${crmDatabaseDocsUrl} for live archway-crm schema counts`);
   }
 
-  const normalizedProfile = profileMd.replace(/`/g, "");
-  if (/\bmigrations?\s+0001\s*(?:through|to|\.\.|-)\s*00\d+\b/i.test(normalizedProfile)) {
-    fail("profile/README.md must not hardcode fast-moving archway-crm main migration ranges; link docs/database.md instead");
-  }
-
   for (const segment of extractCrmSegments(profileMd)) {
     const normalized = segment.replace(/`/g, "");
     const rangeMatch = CRM_MIGRATION_RANGE_RE.exec(normalized);
@@ -337,7 +349,8 @@ export function verifyCrmDrift(profileMd, crmRepo, errors = []) {
     }
 
     for (const match of normalized.matchAll(CRM_MCP_TOOL_COUNT_RE)) {
-      if (match[1] && isVersionOrProductPrefix(normalized, match.index)) continue;
+      const numOffset = match[1] ? match.index : match.index + match[0].lastIndexOf(match[2]);
+      if (isVersionOrProductPrefix(normalized, numOffset)) continue;
       fail(
         `profile/README.md must not hardcode numeric CRM MCP tool count (${match[0]}); link archway-crm/docs/COMPATIBILITY.md instead`,
       );

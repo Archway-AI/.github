@@ -84,11 +84,14 @@ test("rejects volatile CRM main table, migration, range, and MCP tool counts inc
     { input: "41 SQL migrations", expectedError: /numeric CRM migration count/i },
     { input: "`38` SQL migrations", expectedError: /numeric CRM migration count/i },
     { input: "41 database migrations", expectedError: /numeric CRM migration count/i },
+    { input: "PostgreSQL 18 and 41 migrations", expectedError: /numeric CRM migration count/i },
     { input: "0001..0041", expectedError: /CRM migration range/i },
-    { input: "migrations `0001` through `0038`", expectedError: /migration range/i },
+    { input: "migrations `0001` through `0038`", expectedError: /CRM migration range/i },
     { input: "104 MCP tools", expectedError: /numeric CRM MCP tool count/i },
     { input: "94-tool MCP 2025-06-18 server", expectedError: /numeric CRM MCP tool count/i },
     { input: "Governed MCP (104 tools)", expectedError: /numeric CRM MCP tool count/i },
+    { input: "MCP server with 104 tools", expectedError: /numeric CRM MCP tool count/i },
+    { input: "MCP 2025-06-18 server with 104 tools", expectedError: /numeric CRM MCP tool count/i },
   ];
 
   for (const { input, expectedError } of volatileCases) {
@@ -102,7 +105,7 @@ test("rejects volatile CRM main table, migration, range, and MCP tool counts inc
 
   const sectionMutation = liveProfileMd.replace(
     "#### Archway CRM\n",
-    "#### Archway CRM\n\n```bash\n# seed comment inside code fence\n```\n\n##### Schema notes\nIncludes 111 forced-RLS tables across 41 SQL migrations.\n",
+    "#### Archway CRM\n\n~~~bash\n# Seed stack inside tilde fence\n~~~\n\n##### 111 forced-RLS tables across 41 SQL migrations\n",
   );
   assert.notEqual(sectionMutation, liveProfileMd);
   const sectionErrors = verifyCrmDrift(sectionMutation, crmRepo);
@@ -112,8 +115,10 @@ test("rejects volatile CRM main table, migration, range, and MCP tool counts inc
 
 test("allows legitimate non-volatile CRM wording, sibling non-CRM cells, and static non-CRM engine counts", () => {
   const cleanSnippet = [
-    "| [<img src=\"https://example.com/crm.png\" />](https://github.com/Archway-AI/archway-crm)<br />[**Archway CRM**](https://github.com/Archway-AI/archway-crm) (`v2.6.1`) with PostgreSQL 18 forced RLS ([docs](https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md)), PostgreSQL 18 migration guide, Next.js 16, Astro 5, and MCP `2025-06-18` ([release](https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1)). | [<img src=\"https://example.com/conn.png\" />](https://github.com/Archway-AI/archway-connections)<br />[**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced PostgreSQL 18 RLS tables and 50 SQL migrations. |",
+    "| [<img src=\"https://example.com/crm.png\" />](https://github.com/Archway-AI/archway-crm)<br />[**Archway CRM**](https://github.com/Archway-AI/archway-crm) (`v2.6.1`) with PostgreSQL 18 forced RLS ([docs](https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md)), PostgreSQL 18 migration guide, Next.js 16, Astro 5, and MCP `2025-06-18` tools ([release](https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1)). | [<img src=\"https://example.com/conn.png\" />](https://github.com/Archway-AI/archway-connections)<br />[**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced PostgreSQL 18 RLS tables and 50 SQL migrations. |",
+    "| [**Archway CRM**](https://github.com/Archway-AI/archway-crm) descriptive cell | [**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced PostgreSQL 18 RLS tables and 50 SQL migrations. |",
     "| [`archway-commerce`](https://github.com/Archway-AI/archway-commerce) | 231 forced RLS tables and 30 migrations. |",
+    "Archway Connections includes migrations 0001..0050.",
   ].join("\n");
 
   const errors = verifyCrmDrift(cleanSnippet, crmRepo);
