@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1",
   "organization": "Archway-AI",
-  "verifiedAt": "2027-01-01",
+  "verifiedAt": "2027-01-02",
   "publicRepositories": [
     {
       "name": "archway-commerce",
@@ -37,7 +37,7 @@
       "quickstartUrl": "https://github.com/Archway-AI/archway-crm#readme",
       "startupMode": "local-source-build",
       "postgresVersion": 18,
-      "forcedRlsTables": 103,
+      "forcedRlsTables": null,
       "ports": [
         {
           "service": "api",
@@ -76,7 +76,8 @@
           "protocol": "grpc",
           "compose": "dev-only"
         }
-      ]
+      ],
+      "databaseDocsUrl": "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md"
     },
     {
       "name": "archway-flows",
@@ -120,7 +121,8 @@
           "port": 8233,
           "protocol": "http"
         }
-      ]
+      ],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-flows?quickstart=1"
     },
     {
       "name": "archway-data",
@@ -153,7 +155,8 @@
       "startupMode": "prebuilt-binary",
       "postgresVersion": 18,
       "forcedRlsTables": null,
-      "ports": []
+      "ports": [],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-kb?quickstart=1"
     },
     {
       "name": "archway-connections",
@@ -189,7 +192,8 @@
           "protocol": "tcp",
           "optional": true
         }
-      ]
+      ],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-connections?quickstart=1"
     },
     {
       "name": "archway-growth-kit",
@@ -231,7 +235,8 @@
           "port": 54329,
           "protocol": "tcp"
         }
-      ]
+      ],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-action-ledger?quickstart=1"
     },
     {
       "name": "archway-ui",
@@ -328,7 +333,8 @@
           "port": 5443,
           "protocol": "tcp"
         }
-      ]
+      ],
+      "codespacesUrl": "https://codespaces.new/Archway-AI/archway-convert?quickstart=1"
     },
     {
       "name": "archway-connections-swift",

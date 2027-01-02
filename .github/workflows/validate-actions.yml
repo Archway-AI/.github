@@ -46,7 +46,7 @@ jobs:
         run: python3 -B -m unittest discover -s actions/ci-policy-check -p 'test_*.py' -v
 
   verify-profile-and-demo:
-    name: Verify profile catalog and order-flow demo
+    name: Verify profile catalog, drift guard, and Growth OS demos
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -63,8 +63,14 @@ jobs:
       - name: Verify catalog.json and profile README parity
         run: node scripts/verify-profile.mjs
 
+      - name: Run catalog drift guard unit tests
+        run: node --test scripts/check-catalog-drift.test.mjs
+
       - name: Run Growth OS local reference simulation unit tests
         run: node --test demos/growth-os-order-flow/demo.test.mjs
+
+      - name: Run Growth OS live runner unit tests (offline)
+        run: node --test demos/growth-os-live/run.test.mjs
 
       - name: Run Growth OS local reference simulation
         run: node demos/growth-os-order-flow/demo.mjs
