@@ -87,7 +87,7 @@ On every pull request, `.github/workflows/validate-actions.yml` runs:
 1. Pinned `actionlint` (`1.7.12`, SHA-256 verified)
 2. `./actions/ci-policy-check` with `require-sha-pins: 'true'`, `check-actions: 'true'`, and `require-persist-credentials-false: 'true'`
 3. `python3 -B -m unittest discover -s actions/ci-policy-check -p 'test_*.py' -v`
-4. `node scripts/verify-profile.mjs`, `scripts/check-catalog-drift.test.mjs`, `demos/growth-os-order-flow/demo.test.mjs`, `demos/growth-os-live/run.test.mjs`, and `demos/growth-os-order-flow/demo.mjs`
+4. `node scripts/verify-profile.mjs`, `scripts/verify-profile.test.mjs`, `scripts/check-catalog-drift.test.mjs`, `demos/growth-os-order-flow/demo.test.mjs`, `demos/growth-os-live/run.test.mjs`, and `demos/growth-os-order-flow/demo.mjs`
 5. Live runner smoke checks for `setup-node-pnpm`, `setup-python-uv`, and `setup-rust`
 
 Weekly and on manual `workflow_dispatch`, `.github/workflows/check-catalog-drift.yml` runs a read-only audit (`node scripts/check-catalog-drift.mjs`) comparing `catalog.json` against live `registry.npmjs.org` and GitHub Releases without mutating repository files.

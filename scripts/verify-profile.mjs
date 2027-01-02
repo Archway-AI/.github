@@ -37,13 +37,7 @@ const FORBIDDEN_PATTERNS = [
   { label: "unfinished placeholder", re: /\b(?:TODO|FIXME|TBD)\b/g },
 ];
 
-const errors = [];
-
-function fail(msg) {
-  errors.push(msg);
-}
-
-function readUtf8(filePath) {
+function readUtf8(filePath, fail) {
   if (!fs.existsSync(filePath)) {
     fail(`Missing required file: ${path.relative(REPO_ROOT, filePath)}`);
     return null;
@@ -51,10 +45,11 @@ function readUtf8(filePath) {
   return fs.readFileSync(filePath, "utf8");
 }
 
-function verifyCatalog(catalog) {
+export function verifyCatalog(catalog, errors = []) {
+  const fail = (msg) => errors.push(msg);
   if (!catalog || typeof catalog !== "object") {
     fail("catalog.json must be a JSON object");
-    return;
+    return { repoByName: new Map(), portOwners: new Map(), errors };
   }
   if (catalog.organization !== "Archway-AI") {
     fail(`catalog.json organization must be "Archway-AI", got ${JSON.stringify(catalog.organization)}`);
@@ -63,7 +58,7 @@ function verifyCatalog(catalog) {
   const repos = catalog.publicRepositories;
   if (!Array.isArray(repos) || repos.length === 0) {
     fail("catalog.json publicRepositories must be a non-empty array");
-    return;
+    return { repoByName: new Map(), portOwners: new Map(), errors };
   }
 
   const repoByName = new Map();
@@ -139,7 +134,7 @@ function verifyCatalog(catalog) {
   const packages = catalog.npmPackages;
   if (!Array.isArray(packages) || packages.length !== 34) {
     fail(`catalog.json npmPackages must list exactly 34 packages, found ${Array.isArray(packages) ? packages.length : "non-array"}`);
-    return { repoByName, portOwners };
+    return { repoByName, portOwners, errors };
   }
 
   const seenPackages = new Set();
@@ -166,7 +161,7 @@ function verifyCatalog(catalog) {
     }
   }
 
-  return { repoByName, portOwners };
+  return { repoByName, portOwners, errors };
 }
 
 function extractMarkdownLinks(markdown) {
@@ -183,7 +178,8 @@ function extractMarkdownLinks(markdown) {
   return links;
 }
 
-function verifyLinksAndHygiene(filePath, content) {
+export function verifyLinksAndHygiene(filePath, content, errors = []) {
+  const fail = (msg) => errors.push(msg);
   const relFile = path.relative(REPO_ROOT, filePath);
   for (const rule of FORBIDDEN_PATTERNS) {
     const matches = content.match(rule.re);
@@ -231,9 +227,152 @@ function verifyLinksAndHygiene(filePath, content) {
       fail(`${relFile}: broken relative path: ${target}`);
     }
   }
+  return errors;
 }
 
-function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
+const CRM_TABLE_COUNT_RE =
+  /\b(\d+)[\s-]+(?:forced[\s-]+(?:(?:postgresql|pg)[\s-]*18[\s-]+)?rls(?:[\s-]+(?:(?:postgresql|pg)[\s-]+18|[a-z][a-z0-9]*)){0,4}[\s-]+tables?|(?:(?:total|public|tenant|rls|schema|database)[\s-]+){0,2}tables?)\b/gi;
+const CRM_MIGRATION_COUNT_RE = /\b(\d+)[\s-]+(?:[a-z][a-z0-9]*[\s-]+){0,2}migrations?\b/gi;
+const CRM_MIGRATION_RANGE_RE = /\b0001\s*(?:\.\.|through|to|-)\s*00\d+\b/i;
+const CRM_MCP_TOOL_COUNT_RE =
+  /\b(\d+)(?:\/\d+)?[\s-]+(?:(?:[a-z]+[\s-]+){0,3}mcp(?:[\s-]+\d{4}-\d{2}-\d{2})?[\s-]+tools?|tools?[\s-]+mcp)\b|\bmcp\b[^\n.;|]{0,36}(?<!\d-)(?<!\.)\b(\d+)(?:\/\d+)?[\s-]+(?:[a-z]+[\s-]+){0,2}tools?\b/gi;
+
+const OTHER_ARCHWAY_REPO_RE =
+  /\barchway-(?!crm\b)[a-z0-9-]+\b|\bArchway (?!CRM\b)(?:Commerce|Flows|Data|KB|Connections|Growth Kit|Action Ledger|UI|Content|Pixel|Reviews|Convert)\b/i;
+
+function isVersionOrProductPrefix(text, index) {
+  const before = text.slice(Math.max(0, index - 24), index);
+  return /\.$/.test(before) || /\d-$/.test(before) || /\b(?:postgresql|pg|next\.js|astro|node)[\s-]+$/i.test(before);
+}
+
+function isOtherRepoCell(cell) {
+  return !/archway-crm|Archway CRM/i.test(cell) && OTHER_ARCHWAY_REPO_RE.test(cell);
+}
+
+export function extractCrmSegments(profileMd) {
+  const crmSegments = [];
+  let crmSectionLevel = null;
+  let fenceChar = null;
+  let fenceLen = 0;
+  for (const line of profileMd.split("\n")) {
+    const trimmed = line.trim();
+    const fenceMatch = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      const rest = fenceMatch[2].trim();
+      if (fenceChar === null) {
+        if (marker[0] !== "`" || !rest.includes("`")) {
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+        }
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen && rest === "") {
+        fenceChar = null;
+        fenceLen = 0;
+      }
+      if (crmSectionLevel !== null) crmSegments.push(line);
+      continue;
+    }
+    const inFence = fenceChar !== null;
+    if (!inFence) {
+      const headingMatch = /^(#{1,6})\s+/.exec(trimmed);
+      if (headingMatch) {
+        const level = headingMatch[1].length;
+        if (/archway-crm|Archway CRM/i.test(trimmed)) {
+          crmSectionLevel = crmSectionLevel === null ? level : Math.min(crmSectionLevel, level);
+          crmSegments.push(line);
+        } else if (crmSectionLevel !== null) {
+          if (level <= crmSectionLevel) {
+            crmSectionLevel = null;
+          } else {
+            crmSegments.push(line);
+          }
+        }
+        continue;
+      }
+      if (/^---+$/.test(trimmed)) {
+        crmSectionLevel = null;
+        continue;
+      }
+    }
+    const inCrmSection = crmSectionLevel !== null;
+    const mentionsCrm = /archway-crm|Archway CRM/i.test(line);
+    if (!inCrmSection && !mentionsCrm) continue;
+    if (!inFence && trimmed.startsWith("|")) {
+      const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
+      const isCrmKeyRow =
+        cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\([^)]+\)$/i.test(cells[0]);
+      if (inCrmSection && cells.length >= 2 && isOtherRepoCell(cells[0])) {
+        for (const cell of cells) {
+          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+        }
+      } else if (inCrmSection || isCrmKeyRow) {
+        const crmCells = cells.filter((cell) => !isOtherRepoCell(cell));
+        if (crmCells.length > 0) crmSegments.push(crmCells.join(" | "));
+      } else {
+        for (const cell of cells) {
+          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+        }
+      }
+    } else {
+      crmSegments.push(line);
+    }
+  }
+  return crmSegments;
+}
+
+export function verifyCrmDrift(profileMd, crmRepo, errors = []) {
+  const fail = (msg) => errors.push(msg);
+  if (!crmRepo) return errors;
+
+  if (crmRepo.latestRelease) {
+    const crmReleaseUrl = `https://github.com/Archway-AI/archway-crm/releases/tag/${crmRepo.latestRelease}`;
+    if (!profileMd.includes(crmReleaseUrl)) {
+      fail(`profile/README.md must link Archway CRM release ${crmReleaseUrl}`);
+    }
+  }
+  const crmDatabaseDocsUrl =
+    crmRepo.databaseDocsUrl || "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md";
+  if (!profileMd.includes(crmDatabaseDocsUrl)) {
+    fail(`profile/README.md must link ${crmDatabaseDocsUrl} for live archway-crm schema counts`);
+  }
+
+  for (const segment of extractCrmSegments(profileMd)) {
+    const normalized = segment.replace(/`/g, "");
+    const rangeMatch = CRM_MIGRATION_RANGE_RE.exec(normalized);
+    if (rangeMatch) {
+      fail(
+        `profile/README.md must not hardcode CRM migration range (${rangeMatch[0]}); link archway-crm/docs/database.md instead`,
+      );
+    }
+
+    for (const match of normalized.matchAll(CRM_TABLE_COUNT_RE)) {
+      if (isVersionOrProductPrefix(normalized, match.index)) continue;
+      fail(
+        `profile/README.md must not hardcode numeric CRM table count (${match[0]}); link archway-crm/docs/database.md instead`,
+      );
+    }
+
+    for (const match of normalized.matchAll(CRM_MIGRATION_COUNT_RE)) {
+      if (isVersionOrProductPrefix(normalized, match.index)) continue;
+      fail(
+        `profile/README.md must not hardcode numeric CRM migration count (${match[0]}); link archway-crm/docs/database.md instead`,
+      );
+    }
+
+    for (const match of normalized.matchAll(CRM_MCP_TOOL_COUNT_RE)) {
+      const numOffset = match[1] ? match.index : match.index + match[0].lastIndexOf(match[2]);
+      if (isVersionOrProductPrefix(normalized, numOffset)) continue;
+      fail(
+        `profile/README.md must not hardcode numeric CRM MCP tool count (${match[0]}); link archway-crm/docs/COMPATIBILITY.md instead`,
+      );
+    }
+  }
+
+  return errors;
+}
+
+export function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName, errors = []) {
+  const fail = (msg) => errors.push(msg);
   // 1. Every public repo in catalog.json must be linked in profile/README.md
   for (const repo of catalog.publicRepositories) {
     if (!profileMd.includes(repo.url)) {
@@ -295,10 +434,14 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
       }
     }
 
+    const latestBetaMatch = /^v0\.1\.0-beta\.(\d+)$/.exec(commerceRepo.latestRelease);
     const commerceBetaRe = /\bv0\.1\.0-beta\.(\d+)\b/g;
     let betaMatch;
     while ((betaMatch = commerceBetaRe.exec(profileMd)) !== null) {
-      if (betaMatch[0] !== commerceRepo.latestRelease) {
+      const prefix = profileMd.slice(Math.max(0, betaMatch.index - 24), betaMatch.index);
+      const isOlderBeta = !latestBetaMatch || Number(betaMatch[1]) < Number(latestBetaMatch[1]);
+      const isHistoricalCapture = isOlderBeta && /\bcaptured on `?$/i.test(prefix);
+      if (betaMatch[0] !== commerceRepo.latestRelease && !isHistoricalCapture) {
         fail(
           `profile/README.md contains stale Archway Commerce beta tag ${betaMatch[0]}, expected ${commerceRepo.latestRelease} from catalog.json`,
         );
@@ -418,57 +561,8 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     fail("profile/README.md archway-data quickstart must not collide on ./archway-data path");
   }
 
-  // Structural CRM schema-count drift guard: cite latest release + live docs/database.md instead of hand-hardcoded main migration or table counts
-  const crmRepo = repoByName.get("archway-crm");
-  if (crmRepo) {
-    if (crmRepo.latestRelease) {
-      const crmReleaseUrl = `https://github.com/Archway-AI/archway-crm/releases/tag/${crmRepo.latestRelease}`;
-      if (!profileMd.includes(crmReleaseUrl)) {
-        fail(`profile/README.md must link Archway CRM release ${crmReleaseUrl}`);
-      }
-    }
-    const crmDatabaseDocsUrl =
-      crmRepo.databaseDocsUrl || "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md";
-    if (!profileMd.includes(crmDatabaseDocsUrl)) {
-      fail(`profile/README.md must link ${crmDatabaseDocsUrl} for live archway-crm schema counts`);
-    }
-    if (/\bmigrations?\s+`0001`\s+through\s+`00\d+`/i.test(profileMd)) {
-      fail("profile/README.md must not hardcode fast-moving archway-crm main migration ranges; link docs/database.md instead");
-    }
-    // Extract every CRM description segment (table cells or standalone lines mentioning archway-crm / Archway CRM)
-    // and reject any hardcoded numeric forced-RLS table count or migration count structurally.
-    const crmSegments = [];
-    for (const line of profileMd.split("\n")) {
-      if (!/archway-crm|Archway CRM/i.test(line)) continue;
-      if (line.trim().startsWith("|")) {
-        const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
-        if (cells.length >= 2 && /`archway-crm`/.test(cells[0])) {
-          crmSegments.push(cells.join(" | "));
-        } else {
-          for (const cell of cells) {
-            if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
-          }
-        }
-      } else {
-        crmSegments.push(line);
-      }
-    }
-    for (const segment of crmSegments) {
-      const normalized = segment.replace(/`/g, "");
-      const forcedMatch = /\b(\d+)\s+forced(?:\s+PostgreSQL\s+18)?\s+RLS\s+tables?\b/i.exec(normalized);
-      if (forcedMatch) {
-        fail(
-          `profile/README.md must not hardcode numeric CRM forced-RLS count (${forcedMatch[1]}); link archway-crm/docs/database.md instead`,
-        );
-      }
-      const migMatch = /\b(\d+)\s+migrations?\b/i.exec(normalized);
-      if (migMatch) {
-        fail(
-          `profile/README.md must not hardcode numeric CRM migration count (${migMatch[1]}); link archway-crm/docs/database.md instead`,
-        );
-      }
-    }
-  }
+  // Structural CRM schema-count drift guard: cite latest release + live docs/database.md instead of hand-hardcoded main migration, table, or MCP tool counts
+  verifyCrmDrift(profileMd, repoByName.get("archway-crm"), errors);
 
   // Structural 1-Click Codespaces guard: every codespaces.new link must match catalog.json 1-to-1
   const expectedCodespaces = new Map(
@@ -525,15 +619,20 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
       fail(`profile/README.md must transparently list private companion ${companion.name}`);
     }
   }
+
+  return errors;
 }
 
 function main() {
-  const catalogRaw = readUtf8(CATALOG_PATH);
-  const profileMd = readUtf8(PROFILE_README_PATH);
-  const demoMd = readUtf8(DEMO_README_PATH);
-  const demoScript = readUtf8(DEMO_SCRIPT_PATH);
-  const liveDemoMd = readUtf8(LIVE_DEMO_README_PATH);
-  const liveDemoScript = readUtf8(LIVE_DEMO_SCRIPT_PATH);
+  const errors = [];
+  const fail = (msg) => errors.push(msg);
+
+  const catalogRaw = readUtf8(CATALOG_PATH, fail);
+  const profileMd = readUtf8(PROFILE_README_PATH, fail);
+  const demoMd = readUtf8(DEMO_README_PATH, fail);
+  const demoScript = readUtf8(DEMO_SCRIPT_PATH, fail);
+  const liveDemoMd = readUtf8(LIVE_DEMO_README_PATH, fail);
+  const liveDemoScript = readUtf8(LIVE_DEMO_SCRIPT_PATH, fail);
 
   let catalog = null;
   if (catalogRaw !== null) {
@@ -546,16 +645,16 @@ function main() {
 
   let catalogState = null;
   if (catalog !== null) {
-    catalogState = verifyCatalog(catalog);
+    catalogState = verifyCatalog(catalog, errors);
   }
   if (profileMd !== null) {
-    verifyLinksAndHygiene(PROFILE_README_PATH, profileMd);
+    verifyLinksAndHygiene(PROFILE_README_PATH, profileMd, errors);
   }
   if (demoMd !== null) {
-    verifyLinksAndHygiene(DEMO_README_PATH, demoMd);
+    verifyLinksAndHygiene(DEMO_README_PATH, demoMd, errors);
   }
   if (liveDemoMd !== null) {
-    verifyLinksAndHygiene(LIVE_DEMO_README_PATH, liveDemoMd);
+    verifyLinksAndHygiene(LIVE_DEMO_README_PATH, liveDemoMd, errors);
   }
   if (demoScript !== null && /<cmk_/.test(demoScript)) {
     fail("demos/growth-os-order-flow/demo.mjs: contains unquoted angle-bracket cmk placeholder");
@@ -564,7 +663,7 @@ function main() {
     fail("demos/growth-os-live/run.mjs: contains unquoted angle-bracket cmk placeholder");
   }
   if (profileMd !== null && demoMd !== null && catalog !== null && catalogState) {
-    verifyProfileAgainstCatalog(profileMd, demoMd, catalog, catalogState.repoByName);
+    verifyProfileAgainstCatalog(profileMd, demoMd, catalog, catalogState.repoByName, errors);
   }
 
   if (errors.length > 0) {
@@ -593,4 +692,9 @@ function main() {
   );
 }
 
-main();
+const isDirectExecution =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectExecution) {
+  main();
+}
