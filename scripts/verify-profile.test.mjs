@@ -145,8 +145,32 @@ test("rejects Astra 6.3 Round-9 Markdown-formatted CRM drift strings and inline 
       expectedError: /numeric CRM MCP tool count/i,
     },
     {
-      input: "[**103**][] forced-RLS tenant tables",
+      input: '[**103**]( "schema)") forced-RLS tenant tables',
       expectedError: /numeric CRM table count/i,
+    },
+    {
+      input: '103<br class="count"> forced-RLS tables',
+      expectedError: /numeric CRM table count/i,
+    },
+    {
+      input: '103<strong title="a > b"> forced-RLS</strong> tables',
+      expectedError: /numeric CRM table count/i,
+    },
+    {
+      input: "103<!-- note --> forced-RLS tables",
+      expectedError: /numeric CRM table count/i,
+    },
+    {
+      input: "[schema][38 SQL migrations]",
+      expectedError: /numeric CRM migration count/i,
+    },
+    {
+      input: "[schema][**103** forced-RLS tenant tables]",
+      expectedError: /numeric CRM table count/i,
+    },
+    {
+      input: "[schema][**104** MCP tools]",
+      expectedError: /numeric CRM MCP tool count/i,
     },
     { input: "__38__ SQL migrations", expectedError: /numeric CRM migration count/i },
     { input: "*38* migrations", expectedError: /numeric CRM migration count/i },
@@ -184,7 +208,7 @@ test("rejects Astra 6.3 Round-9 Markdown-formatted CRM drift strings and inline 
   assert.ok(keyRowErrors.some((err) => /numeric CRM migration count/i.test(err)));
   assert.ok(keyRowErrors.some((err) => /numeric CRM MCP tool count/i.test(err)));
 
-  const shortcutRefProfile = `${injectIntoCrmRow(liveProfileMd, "[**103**] forced-RLS tenant tables, [**38**] SQL migrations, and [**104**] MCP tools")}\n\n[**103**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md\n[**38**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md\n[**104**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/COMPATIBILITY.md\n`;
+  const shortcutRefProfile = `${injectIntoCrmRow(liveProfileMd, "[**103**] forced-RLS tenant tables, [**38**][] SQL migrations, and [**104**][crm-mcp] MCP tools")}\n\n[**103**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md\n[**38**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md\n[crm-mcp]: https://github.com/Archway-AI/archway-crm/blob/main/docs/COMPATIBILITY.md\n`;
   const shortcutRefErrors = verifyProfileAgainstCatalog(shortcutRefProfile, liveDemoMd, liveCatalog, repoByName);
   assert.ok(
     shortcutRefErrors.some((err) => /numeric CRM table count/i.test(err)),

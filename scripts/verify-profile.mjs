@@ -263,6 +263,15 @@ function updateFenceState(trimmed, fence) {
   return true;
 }
 
+const HTML_ATTRS_SRC = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+const HTML_BR_RE = new RegExp(`<br(?=[\\s/>])${HTML_ATTRS_SRC}>`, "gi");
+const HTML_IMG_RE = new RegExp(`<img(?=[\\s/>])${HTML_ATTRS_SRC}>`, "gi");
+const HTML_INLINE_TAG_RE = new RegExp(
+  `<\\/?(?:a|b|strong|i|em|code|span|s|del|ins|mark|u|small|sub|sup)(?=[\\s/>])${HTML_ATTRS_SRC}>`,
+  "gi",
+);
+
 function extractLinkRefLabels(markdown) {
   const labels = new Set();
   const lines = markdown.split("\n");
@@ -271,7 +280,7 @@ function extractLinkRefLabels(markdown) {
     const trimmed = lines[i].trim();
     if (updateFenceState(trimmed, fence)) continue;
     if (fence.char !== null) continue;
-    const defMatch = /^ {0,3}\[([^\]\n]+)\]:(.*)$/.exec(lines[i]);
+    const defMatch = /^ {0,3}\[((?:\\.|[^\]\\\n])+)\]:(.*)$/.exec(lines[i]);
     if (!defMatch) continue;
     const rest = defMatch[2].trim();
     const nextLine = i + 1 < lines.length ? lines[i + 1].trim() : "";
@@ -354,8 +363,9 @@ function findInlineLinkEnd(text, openParenIndex) {
       seenNonSpace = true;
       continue;
     }
-    if (depth === 1 && seenNonSpace && (ch === '"' || ch === "'") && /\s/.test(text[j - 1])) {
+    if (depth === 1 && (ch === '"' || ch === "'") && (j === openParenIndex + 1 || /\s/.test(text[j - 1]))) {
       quote = ch;
+      seenNonSpace = true;
       continue;
     }
     seenNonSpace = true;
@@ -388,8 +398,17 @@ function unwrapMarkdownLinks(text, definedRefLabels = EMPTY_REF_LABELS) {
         } else if (text[next] === "[") {
           const refEnd = findClosingBracket(text, next);
           if (refEnd !== -1) {
+            const refRaw = text.slice(next + 1, refEnd);
+            const lookupKey = normalizeRefLabel(refRaw.length === 0 ? label : refRaw);
+            if (definedRefLabels.has(lookupKey)) {
+              out += unwrapMarkdownLinks(label, definedRefLabels);
+              i = refEnd + 1;
+              continue;
+            }
+          }
+          if (definedRefLabels.has(normalizeRefLabel(label))) {
             out += unwrapMarkdownLinks(label, definedRefLabels);
-            i = refEnd + 1;
+            i = labelEnd + 1;
             continue;
           }
         } else if (text[next] !== ":" && definedRefLabels.has(normalizeRefLabel(label))) {
@@ -407,9 +426,10 @@ function unwrapMarkdownLinks(text, definedRefLabels = EMPTY_REF_LABELS) {
 
 function normalizeCrmMarkdown(text, definedRefLabels = EMPTY_REF_LABELS) {
   let out = unwrapMarkdownLinks(text, definedRefLabels)
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<img\b[^>]*>/gi, " ")
-    .replace(/<\/?(?:a|b|strong|i|em|code|span|s|del|ins|mark|u|small|sub|sup)\b[^>]*>/gi, "");
+    .replace(HTML_COMMENT_RE, "")
+    .replace(HTML_BR_RE, " ")
+    .replace(HTML_IMG_RE, " ")
+    .replace(HTML_INLINE_TAG_RE, "");
 
   let prev;
   do {
@@ -446,8 +466,7 @@ function isOtherRepoCell(cell, definedRefLabels = EMPTY_REF_LABELS) {
   );
 }
 
-export function extractCrmSegments(profileMd) {
-  const definedRefLabels = extractLinkRefLabels(profileMd);
+export function extractCrmSegments(profileMd, definedRefLabels = extractLinkRefLabels(profileMd)) {
   const crmSegments = [];
   let crmSectionLevel = null;
   const fence = { char: null, len: 0 };
@@ -523,7 +542,7 @@ export function verifyCrmDrift(profileMd, crmRepo, errors = []) {
   }
 
   const definedRefLabels = extractLinkRefLabels(profileMd);
-  for (const segment of extractCrmSegments(profileMd)) {
+  for (const segment of extractCrmSegments(profileMd, definedRefLabels)) {
     const normalized = normalizeCrmMarkdown(segment, definedRefLabels);
     const rangeMatch = CRM_MIGRATION_RANGE_RE.exec(normalized);
     if (rangeMatch) {
