@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,12 +13,16 @@ import {
   buildOperatorApprovalSummary,
   countListResponse,
   createRedactor,
+  evaluateTeardown,
   formatHumanSummary,
   normalizePgDeliveryRow,
   parseCliArgs,
   parseReviewConfirmForm,
+  prepareRunScratchDir,
   resolveApprovalReceipts,
+  resolveCommerceImageTag,
   validateConfig,
+  waitHealthy,
 } from "./run.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -315,4 +320,94 @@ test("CLI --help exits 0 and invalid flags exit non-zero without touching Docker
   const badRun = spawnSync(process.execPath, [RUN_SCRIPT, "--bogus-flag"], { encoding: "utf8" });
   assert.equal(badRun.status, 2);
   assert.match(badRun.stderr, /Unsupported flag: --bogus-flag/);
+});
+
+test("resolveCommerceImageTag pins release tags and rejects branch/SHA refs without explicit override", () => {
+  assert.equal(resolveCommerceImageTag("v0.1.0-beta.13"), "0.1.0-beta.13");
+  assert.equal(resolveCommerceImageTag("v1.2.3"), "1.2.3");
+  assert.throws(() => resolveCommerceImageTag("main"), /must be a semver release tag/);
+  assert.throws(
+    () => resolveCommerceImageTag("d5af8ec64f339b98525c063280c0ebef8d19c155"),
+    /must be a semver release tag/,
+  );
+  assert.equal(resolveCommerceImageTag("main", "0.1.0-beta.13"), "0.1.0-beta.13");
+  assert.throws(() => resolveCommerceImageTag("v0.1.0-beta.13", "-bad tag"), /Invalid --commerce-image-tag/);
+});
+
+test("prepareRunScratchDir isolates each run in a unique child directory inside --work-dir", () => {
+  const callerWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), "caller-work-dir-"));
+  const preExistingCommerce = path.join(callerWorkDir, "commerce");
+  fs.mkdirSync(preExistingCommerce);
+  fs.writeFileSync(path.join(preExistingCommerce, "keep.txt"), "caller-data", "utf8");
+
+  try {
+    const scratch = prepareRunScratchDir(callerWorkDir);
+    assert.notEqual(scratch, callerWorkDir);
+    assert.equal(path.dirname(scratch), callerWorkDir);
+    fs.rmSync(scratch, { recursive: true, force: true });
+    assert.equal(fs.readFileSync(path.join(preExistingCommerce, "keep.txt"), "utf8"), "caller-data");
+  } finally {
+    fs.rmSync(callerWorkDir, { recursive: true, force: true });
+  }
+});
+
+test("evaluateTeardown fails when compose down, Docker inventory, leftover resources, or workdir removal fails", () => {
+  const clean = evaluateTeardown({
+    dockerComposeDown: { p1: { exitCode: 0 } },
+    remainingByProject: { p1: { containersExitCode: 0, volumesExitCode: 0, containers: [], volumes: [] } },
+    workdirRemoved: true,
+    keepWorkdir: false,
+  });
+  assert.equal(clean.ok, true);
+  assert.equal(clean.dockerClean, true);
+
+  const downFailed = evaluateTeardown({
+    dockerComposeDown: { p1: { exitCode: 1 } },
+    remainingByProject: { p1: { containersExitCode: 0, volumesExitCode: 0, containers: [], volumes: [] } },
+    workdirRemoved: false,
+    keepWorkdir: false,
+  });
+  assert.equal(downFailed.ok, false);
+  assert.equal(downFailed.dockerClean, false);
+
+  const inventoryFailed = evaluateTeardown({
+    dockerComposeDown: { p1: { exitCode: 0 } },
+    remainingByProject: { p1: { containersExitCode: 1, volumesExitCode: 0, containers: [], volumes: [] } },
+    workdirRemoved: false,
+    keepWorkdir: false,
+  });
+  assert.equal(inventoryFailed.ok, false);
+  assert.match(inventoryFailed.issues[0], /docker ps inventory failed/);
+
+  const leftoverVolume = evaluateTeardown({
+    dockerComposeDown: { p1: { exitCode: 0 } },
+    remainingByProject: { p1: { containersExitCode: 0, volumesExitCode: 0, containers: [], volumes: ["vol_1"] } },
+    workdirRemoved: false,
+    keepWorkdir: false,
+  });
+  assert.equal(leftoverVolume.ok, false);
+  assert.match(leftoverVolume.issues[0], /1 volume\(s\) remained/);
+});
+
+test("waitHealthy bounds stalled HTTP requests to the configured deadline", async () => {
+  const sockets = new Set();
+  const hungServer = http.createServer((req, res) => {
+    sockets.add(req.socket);
+    // Intentionally never respond to verify per-request abort bounding.
+  });
+  await new Promise((resolve) => hungServer.listen(0, "127.0.0.1", resolve));
+  const { port } = hungServer.address();
+
+  const t0 = performance.now();
+  try {
+    await assert.rejects(
+      () => waitHealthy(`http://127.0.0.1:${port}/healthz`, "Hung service", 250),
+      /did not become healthy within 250ms/,
+    );
+    const elapsed = performance.now() - t0;
+    assert.ok(elapsed < 1500, `Expected waitHealthy to abort promptly, took ${elapsed}ms`);
+  } finally {
+    for (const s of sockets) s.destroy();
+    await new Promise((resolve) => hungServer.close(resolve));
+  }
 });

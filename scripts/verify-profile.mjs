@@ -418,7 +418,7 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     fail("profile/README.md archway-data quickstart must not collide on ./archway-data path");
   }
 
-  // Structural CRM schema-count drift guard: cite latest release + live docs/database.md instead of hand-hardcoded main migration counts
+  // Structural CRM schema-count drift guard: cite latest release + live docs/database.md instead of hand-hardcoded main migration or table counts
   const crmRepo = repoByName.get("archway-crm");
   if (crmRepo) {
     if (crmRepo.latestRelease) {
@@ -432,17 +432,38 @@ function verifyProfileAgainstCatalog(profileMd, demoMd, catalog, repoByName) {
     if (!profileMd.includes(crmDatabaseDocsUrl)) {
       fail(`profile/README.md must link ${crmDatabaseDocsUrl} for live archway-crm schema counts`);
     }
-    if (/\bmigrations\s+`0001`\s+through\s+`00\d+`/i.test(profileMd)) {
+    if (/\bmigrations?\s+`0001`\s+through\s+`00\d+`/i.test(profileMd)) {
       fail("profile/README.md must not hardcode fast-moving archway-crm main migration ranges; link docs/database.md instead");
     }
-    const staleCrmCounts = new Set([91, 93, 94, 102, 103, 104]);
-    const forcedCountRe = /\b(\d+) forced(?: PostgreSQL 18)? RLS tables\b/gi;
-    let forcedMatch;
-    while ((forcedMatch = forcedCountRe.exec(profileMd)) !== null) {
-      const count = Number.parseInt(forcedMatch[1], 10);
-      if (staleCrmCounts.has(count)) {
+    // Extract every CRM description segment (table cells or standalone lines mentioning archway-crm / Archway CRM)
+    // and reject any hardcoded numeric forced-RLS table count or migration count structurally.
+    const crmSegments = [];
+    for (const line of profileMd.split("\n")) {
+      if (!/archway-crm|Archway CRM/i.test(line)) continue;
+      if (line.trim().startsWith("|")) {
+        const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
+        if (cells.length >= 2 && /`archway-crm`/.test(cells[0])) {
+          crmSegments.push(cells.join(" | "));
+        } else {
+          for (const cell of cells) {
+            if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+          }
+        }
+      } else {
+        crmSegments.push(line);
+      }
+    }
+    for (const segment of crmSegments) {
+      const forcedMatch = /\b(\d+)\s+forced(?:\s+PostgreSQL\s+18)?\s+RLS\s+tables?\b/i.exec(segment);
+      if (forcedMatch) {
         fail(
-          `profile/README.md must not hardcode fast-moving CRM forced-RLS count (${count}); link archway-crm/docs/database.md instead`,
+          `profile/README.md must not hardcode numeric CRM forced-RLS count (${forcedMatch[1]}); link archway-crm/docs/database.md instead`,
+        );
+      }
+      const migMatch = /\b(\d+)\s+migrations?\b/i.exec(segment);
+      if (migMatch) {
+        fail(
+          `profile/README.md must not hardcode numeric CRM migration count (${migMatch[1]}); link archway-crm/docs/database.md instead`,
         );
       }
     }

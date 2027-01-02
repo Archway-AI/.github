@@ -38,14 +38,15 @@ The runner automatically creates a temporary scratch directory, clones shallow c
 |---|---|---|
 | `--json` | `false` | Print redacted JSON receipt summary to stdout. |
 | `--out <path>` | none | Write redacted JSON receipt summary to `<path>` (`0600` permissions). |
-| `--commerce-ref <ref>` | `v0.1.0-beta.13` | Tag, branch, or 40-char commit SHA for `archway-commerce`. |
+| `--commerce-ref <ref>` | `v0.1.0-beta.13` | Release tag for `archway-commerce` (matched to its prebuilt GHCR image). |
+| `--commerce-image-tag <tag>` | derived from `--commerce-ref` | Explicit GHCR image tag when pairing `--prebuilt` with a branch or commit SHA. |
 | `--connections-ref <ref>` | `main` | Tag, branch, or 40-char commit SHA for `archway-connections`. |
 | `--action-ledger-ref <ref>` | `main` | Tag, branch, or 40-char commit SHA for `archway-action-ledger`. |
-| `--commerce-dir <path>` | temp clone | Reuse an existing local `archway-commerce` checkout (never deleted). |
+| `--commerce-dir <path>` | temp clone | Reuse an existing local `archway-commerce` checkout (never deleted; preserves `.env`). |
 | `--connections-dir <path>` | temp clone | Reuse an existing local `archway-connections` checkout (never deleted). |
 | `--action-ledger-dir <path>` | temp clone | Reuse an existing local `archway-action-ledger` checkout (never deleted). |
-| `--work-dir <path>` | OS temp dir | Custom scratch directory for temporary clones and compose files. |
-| `--keep-workdir` | `false` | Preserve temporary clones after teardown for debugging. |
+| `--work-dir <path>` | OS temp dir | Parent directory where this run creates a uniquely owned scratch folder. |
+| `--keep-workdir` | `false` | Preserve this run's temporary scratch folder after teardown for debugging. |
 
 ## What the four live stages prove
 

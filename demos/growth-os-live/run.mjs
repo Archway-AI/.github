@@ -42,6 +42,8 @@ const GIFT_CARD_CODE = "DEMO-GIFT-CARD-2026";
 const BUYER_EMAIL = "demo@example.com";
 const SAFE_GIT_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/;
 const SHA40_RE = /^[0-9a-f]{40}$/i;
+const COMMERCE_RELEASE_TAG_RE = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/;
+const SAFE_IMAGE_TAG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 export function formatUsage() {
   return [
@@ -54,14 +56,15 @@ export function formatUsage() {
     "Options:",
     "  --json                        Print redacted JSON summary to stdout",
     "  --out <path>                  Write redacted JSON summary to <path>",
-    `  --commerce-ref <ref>          Archway Commerce tag/branch/SHA (default: ${DEFAULT_REFS.commerce})`,
+    `  --commerce-ref <ref>          Archway Commerce release tag (default: ${DEFAULT_REFS.commerce})`,
+    "  --commerce-image-tag <tag>    Explicit GHCR Commerce image tag (required for non-tag --commerce-ref)",
     `  --connections-ref <ref>       Archway Connections tag/branch/SHA (default: ${DEFAULT_REFS.connections})`,
     `  --action-ledger-ref <ref>     Archway Action Ledger tag/branch/SHA (default: ${DEFAULT_REFS.actionLedger})`,
     "  --commerce-dir <path>         Use an existing local archway-commerce checkout (never deleted)",
     "  --connections-dir <path>      Use an existing local archway-connections checkout (never deleted)",
     "  --action-ledger-dir <path>    Use an existing local archway-action-ledger checkout (never deleted)",
-    "  --work-dir <path>             Scratch directory for temporary shallow clones and compose files",
-    "  --keep-workdir                Preserve the temporary work directory after teardown",
+    "  --work-dir <path>             Parent directory for this run's unique temporary scratch folder",
+    "  --keep-workdir                Preserve this run's temporary scratch folder after teardown",
     "  -h, --help                    Show this help text and exit",
   ].join("\n");
 }
@@ -72,6 +75,7 @@ export function parseCliArgs(argv) {
     json: false,
     outPath: null,
     commerceRef: DEFAULT_REFS.commerce,
+    commerceImageTag: null,
     connectionsRef: DEFAULT_REFS.connections,
     actionLedgerRef: DEFAULT_REFS.actionLedger,
     commerceDir: null,
@@ -84,6 +88,7 @@ export function parseCliArgs(argv) {
   const valueFlags = new Map([
     ["--out", "outPath"],
     ["--commerce-ref", "commerceRef"],
+    ["--commerce-image-tag", "commerceImageTag"],
     ["--connections-ref", "connectionsRef"],
     ["--action-ledger-ref", "actionLedgerRef"],
     ["--commerce-dir", "commerceDir"],
@@ -121,6 +126,22 @@ export function parseCliArgs(argv) {
   return config;
 }
 
+export function resolveCommerceImageTag(commerceRef, explicitImageTag = null) {
+  if (explicitImageTag !== null && explicitImageTag !== undefined) {
+    if (typeof explicitImageTag !== "string" || !SAFE_IMAGE_TAG_RE.test(explicitImageTag)) {
+      throw new Error(`Invalid --commerce-image-tag: ${JSON.stringify(explicitImageTag)}`);
+    }
+    return explicitImageTag;
+  }
+  const match = COMMERCE_RELEASE_TAG_RE.exec(String(commerceRef ?? ""));
+  if (!match) {
+    throw new Error(
+      `--commerce-ref (${JSON.stringify(commerceRef)}) must be a semver release tag (for example ${DEFAULT_REFS.commerce}) so --prebuilt pins the matching GHCR image, or pass --commerce-image-tag explicitly`,
+    );
+  }
+  return match[1];
+}
+
 export function validateConfig(config) {
   const refs = [
     ["--commerce-ref", config.commerceRef],
@@ -132,6 +153,8 @@ export function validateConfig(config) {
       throw new Error(`Invalid git ref for ${flag}: ${JSON.stringify(ref)}`);
     }
   }
+
+  resolveCommerceImageTag(config.commerceRef, config.commerceImageTag ?? null);
 
   if (config.outPath !== null && (!config.outPath.trim() || config.outPath.includes("\0"))) {
     throw new Error("Invalid --out path");
@@ -155,6 +178,38 @@ export function validateConfig(config) {
   }
 
   return config;
+}
+
+export function prepareRunScratchDir(workDir = null) {
+  const parentDir = workDir ? path.resolve(workDir) : os.tmpdir();
+  fs.mkdirSync(parentDir, { recursive: true });
+  return fs.mkdtempSync(path.join(parentDir, "archway-growth-os-live-"));
+}
+
+export function evaluateTeardown({ dockerComposeDown, remainingByProject, workdirRemoved, keepWorkdir }) {
+  const issues = [];
+  for (const [proj, res] of Object.entries(dockerComposeDown ?? {})) {
+    if (res.exitCode !== 0) {
+      issues.push(`docker compose down failed for ${proj} (exit ${res.exitCode})`);
+    }
+  }
+  for (const [proj, rem] of Object.entries(remainingByProject ?? {})) {
+    if (rem.containersExitCode !== 0) {
+      issues.push(`docker ps inventory failed for ${proj} (exit ${rem.containersExitCode})`);
+    } else if (rem.containers.length > 0) {
+      issues.push(`${rem.containers.length} container(s) remained for ${proj}`);
+    }
+    if (rem.volumesExitCode !== 0) {
+      issues.push(`docker volume ls inventory failed for ${proj} (exit ${rem.volumesExitCode})`);
+    } else if (rem.volumes.length > 0) {
+      issues.push(`${rem.volumes.length} volume(s) remained for ${proj}`);
+    }
+  }
+  const dockerClean = issues.length === 0;
+  if (!keepWorkdir && dockerClean && !workdirRemoved) {
+    issues.push("temporary run scratch directory was not removed");
+  }
+  return { ok: issues.length === 0, dockerClean, issues };
 }
 
 export function createRedactor() {
@@ -396,6 +451,13 @@ export function buildOperatorApprovalSummary({
   };
 }
 
+function throwIfAborted(signal) {
+  if (signal?.aborted) {
+    const reason = signal.reason;
+    throw reason instanceof Error ? reason : new Error(String(reason ?? "Operation cancelled"));
+  }
+}
+
 function runSync(cmd, args, opts = {}) {
   const t0 = performance.now();
   const res = spawnSync(cmd, args, {
@@ -410,6 +472,88 @@ function runSync(cmd, args, opts = {}) {
     stderr: res.stderr ?? "",
     elapsedS,
   };
+}
+
+function runAsync(cmd, args, opts = {}, signal = null) {
+  throwIfAborted(signal);
+  const t0 = performance.now();
+  const { timeout = 300_000, ...spawnOpts } = opts;
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      ...spawnOpts,
+    });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    let killTimer = null;
+
+    const terminateChild = () => {
+      if (child.exitCode !== null) return;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Already exited.
+      }
+      killTimer = setTimeout(() => {
+        if (child.exitCode === null) {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Already exited.
+          }
+        }
+      }, 4000);
+    };
+
+    const onAbort = () => {
+      terminateChild();
+    };
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    const timeoutTimer = setTimeout(() => {
+      stderr += `\nTimed out after ${timeout}ms`;
+      terminateChild();
+    }, timeout);
+
+    const cleanup = () => {
+      clearTimeout(timeoutTimer);
+      if (killTimer) clearTimeout(killTimer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+    };
+
+    child.stdout.on("data", (d) => {
+      stdout += String(d);
+    });
+    child.stderr.on("data", (d) => {
+      stderr += String(d);
+    });
+    child.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    });
+    child.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (signal?.aborted) {
+        const reason = signal.reason;
+        reject(reason instanceof Error ? reason : new Error(String(reason ?? "Operation cancelled")));
+        return;
+      }
+      const elapsedS = Number(((performance.now() - t0) / 1000).toFixed(3));
+      resolve({
+        status: code ?? 1,
+        stdout,
+        stderr,
+        elapsedS,
+      });
+    });
+  });
 }
 
 function requireTools() {
@@ -453,7 +597,7 @@ function resolveDockerComposePluginPath() {
   throw new Error("Could not locate host docker-compose CLI plugin path");
 }
 
-function cloneShallow(repoUrl, ref, destDir) {
+async function cloneShallow(repoUrl, ref, destDir, signal = null) {
   if (SHA40_RE.test(ref)) {
     fs.mkdirSync(destDir, { recursive: true });
     for (const args of [
@@ -462,44 +606,44 @@ function cloneShallow(repoUrl, ref, destDir) {
       ["fetch", "--depth", "1", "origin", ref],
       ["checkout", "-q", "FETCH_HEAD"],
     ]) {
-      const r = runSync("git", args, { cwd: destDir, timeout: 120_000 });
+      const r = await runAsync("git", args, { cwd: destDir, timeout: 120_000 }, signal);
       if (r.status !== 0) {
         throw new Error(`git ${args.join(" ")} failed for ${repoUrl}@${ref}: ${r.stderr || r.stdout}`);
       }
     }
     return;
   }
-  const r = runSync("git", ["clone", "--depth", "1", "--branch", ref, repoUrl, destDir], {
+  const r = await runAsync("git", ["clone", "--depth", "1", "--branch", ref, repoUrl, destDir], {
     timeout: 180_000,
-  });
+  }, signal);
   if (r.status !== 0) {
     throw new Error(`git clone failed for ${repoUrl}@${ref}: ${r.stderr || r.stdout}`);
   }
 }
 
-function ensurePnpmWorkspace(dir, buildFilters = []) {
+async function ensurePnpmWorkspace(dir, buildFilters = [], signal = null) {
   const pnpmEnv = {
     ...process.env,
     COREPACK_ENABLE_STRICT: "0",
     pnpm_config_manage_package_manager_versions: "false",
   };
   if (!fs.existsSync(path.join(dir, "node_modules"))) {
-    const installRes = runSync("pnpm", ["install", "--frozen-lockfile"], {
+    const installRes = await runAsync("pnpm", ["install", "--frozen-lockfile"], {
       cwd: dir,
       env: pnpmEnv,
       timeout: 300_000,
-    });
+    }, signal);
     if (installRes.status !== 0) {
       throw new Error(`pnpm install failed in ${dir}:\n${installRes.stderr || installRes.stdout}`);
     }
   }
   if (buildFilters.length > 0) {
     const filterArgs = buildFilters.flatMap((pkg) => ["--filter", pkg]);
-    const buildRes = runSync("pnpm", [...filterArgs, "build"], {
+    const buildRes = await runAsync("pnpm", [...filterArgs, "build"], {
       cwd: dir,
       env: pnpmEnv,
       timeout: 240_000,
-    });
+    }, signal);
     if (buildRes.status !== 0) {
       throw new Error(`pnpm build failed in ${dir}:\n${buildRes.stderr || buildRes.stdout}`);
     }
@@ -518,8 +662,24 @@ function getFreePort() {
   });
 }
 
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
+function sleep(ms, signal = null) {
+  if (signal?.aborted) {
+    return Promise.reject(
+      signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason ?? "Operation cancelled")),
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      const reason = signal.reason;
+      reject(reason instanceof Error ? reason : new Error(String(reason ?? "Operation cancelled")));
+    };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 async function httpJson(url, opts = {}) {
@@ -557,18 +717,40 @@ async function gql(url, headers, query, variables = {}) {
   return res.json;
 }
 
-async function waitHealthy(url, label, timeoutMs = 30_000) {
+export async function waitHealthy(url, label, timeoutMs = 30_000, signal = null) {
   const deadline = Date.now() + timeoutMs;
   let lastErr = "timeout";
-  while (Date.now() < deadline) {
+  while (true) {
+    throwIfAborted(signal);
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
+
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort(signal.reason);
+    if (signal) signal.addEventListener("abort", onParentAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new Error("request timeout")), remainingMs);
     try {
-      const r = await fetch(url);
-      if (r.ok) return await r.json().catch(() => ({ ok: true }));
+      const r = await fetch(url, { signal: controller.signal });
+      const text = await r.text();
+      if (r.ok) {
+        try {
+          return text ? JSON.parse(text) : { ok: true };
+        } catch {
+          return { ok: true };
+        }
+      }
       lastErr = `HTTP ${r.status}`;
     } catch (err) {
+      throwIfAborted(signal);
       lastErr = err instanceof Error ? err.message : String(err);
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onParentAbort);
     }
-    await sleep(150);
+
+    const sleepMs = Math.min(150, deadline - Date.now());
+    if (sleepMs <= 0) break;
+    await sleep(sleepMs, signal);
   }
   throw new Error(`${label} at ${url} did not become healthy within ${timeoutMs}ms (${lastErr})`);
 }
@@ -660,12 +842,13 @@ function startWebhookSink(port) {
   });
 }
 
-export async function runLiveGrowthOsProof(rawConfig = {}) {
+export async function runLiveGrowthOsProof(rawConfig = {}, { signal = null } = {}) {
   const config = validateConfig({
     help: false,
     json: false,
     outPath: null,
     commerceRef: DEFAULT_REFS.commerce,
+    commerceImageTag: null,
     connectionsRef: DEFAULT_REFS.connections,
     actionLedgerRef: DEFAULT_REFS.actionLedger,
     commerceDir: null,
@@ -676,7 +859,9 @@ export async function runLiveGrowthOsProof(rawConfig = {}) {
     ...rawConfig,
   });
 
+  const commerceImageTag = resolveCommerceImageTag(config.commerceRef, config.commerceImageTag);
   requireTools();
+  throwIfAborted(signal);
 
   const tRunStart = performance.now();
   const runId = randomBytes(4).toString("hex");
@@ -694,21 +879,19 @@ export async function runLiveGrowthOsProof(rawConfig = {}) {
   const projectConnections = `goslive${runId}connections`;
   const projectActionLedger = `goslive${runId}ledger`;
 
-  const createdTempWorkDir = config.workDir === null;
-  const workRoot = createdTempWorkDir
-    ? fs.mkdtempSync(path.join(os.tmpdir(), "archway-growth-os-live-"))
-    : path.resolve(config.workDir);
-  fs.mkdirSync(workRoot, { recursive: true });
+  // Always isolate run-owned artifacts in a unique scratch child directory so cleanup
+  // can never touch pre-existing files inside a caller-supplied --work-dir.
+  const runScratchDir = prepareRunScratchDir(config.workDir);
 
-  const commerceDir = config.commerceDir ? path.resolve(config.commerceDir) : path.join(workRoot, "commerce");
+  const commerceDir = config.commerceDir ? path.resolve(config.commerceDir) : path.join(runScratchDir, "commerce");
   const connectionsDir = config.connectionsDir
     ? path.resolve(config.connectionsDir)
-    : path.join(workRoot, "connections");
+    : path.join(runScratchDir, "connections");
   const actionLedgerDir = config.actionLedgerDir
     ? path.resolve(config.actionLedgerDir)
-    : path.join(workRoot, "action-ledger");
-  const dockerAnonDir = path.join(workRoot, `.docker-anon-${runId}`);
-  const connectionsComposeFile = path.join(workRoot, `connections-pg18-${runId}.compose.yml`);
+    : path.join(runScratchDir, "action-ledger");
+  const dockerAnonDir = path.join(runScratchDir, `.docker-anon-${runId}`);
+  const connectionsComposeFile = path.join(runScratchDir, `connections-pg18-${runId}.compose.yml`);
 
   const log = (...args) => {
     if (!config.json) console.log(...args);
@@ -741,26 +924,28 @@ export async function runLiveGrowthOsProof(rawConfig = {}) {
     // -----------------------------------------------------------------------
     if (!config.commerceDir) {
       log(`[Setup] Cloning Archway Commerce (${config.commerceRef})...`);
-      cloneShallow(REPO_URLS.commerce, config.commerceRef, commerceDir);
+      await cloneShallow(REPO_URLS.commerce, config.commerceRef, commerceDir, signal);
     }
     if (!config.connectionsDir) {
       log(`[Setup] Cloning Archway Connections (${config.connectionsRef})...`);
-      cloneShallow(REPO_URLS.connections, config.connectionsRef, connectionsDir);
+      await cloneShallow(REPO_URLS.connections, config.connectionsRef, connectionsDir, signal);
     }
     if (!config.actionLedgerDir) {
       log(`[Setup] Cloning Archway Action Ledger (${config.actionLedgerRef})...`);
-      cloneShallow(REPO_URLS.actionLedger, config.actionLedgerRef, actionLedgerDir);
+      await cloneShallow(REPO_URLS.actionLedger, config.actionLedgerRef, actionLedgerDir, signal);
     }
 
     log("[Setup] Preparing Connections & Action Ledger workspaces...");
-    ensurePnpmWorkspace(connectionsDir);
+    await ensurePnpmWorkspace(connectionsDir, [], signal);
     const alCoreDist = path.join(actionLedgerDir, "packages/core/dist/index.mjs");
     const alServerDist = path.join(actionLedgerDir, "packages/server/dist/bin.mjs");
     const needsAlBuild = !fs.existsSync(alCoreDist) || !fs.existsSync(alServerDist);
-    ensurePnpmWorkspace(
+    await ensurePnpmWorkspace(
       actionLedgerDir,
       needsAlBuild ? ["@archwayai/action-ledger-core", "@archwayai/action-ledger-server"] : [],
+      signal,
     );
+    throwIfAborted(signal);
 
     const actionLedgerCore = await import(pathToFileURL(alCoreDist).href);
     const { verifyReceiptChain, verifyWarrantToken, canonicalDigest, DIGEST_DOMAINS } = actionLedgerCore;
@@ -789,7 +974,12 @@ export async function runLiveGrowthOsProof(rawConfig = {}) {
     const actionLedgerHead = runSync("git", ["-C", actionLedgerDir, "rev-parse", "HEAD"]).stdout.trim();
 
     result.repos = {
-      commerce: { repo: "Archway-AI/archway-commerce", ref: commerceRefLabel, commit: commerceHead },
+      commerce: {
+        repo: "Archway-AI/archway-commerce",
+        ref: commerceRefLabel,
+        imageTag: commerceImageTag,
+        commit: commerceHead,
+      },
       connections: { repo: "Archway-AI/archway-connections", ref: config.connectionsRef, commit: connectionsHead },
       actionLedger: {
         repo: "Archway-AI/archway-action-ledger",
@@ -835,22 +1025,30 @@ export async function runLiveGrowthOsProof(rawConfig = {}) {
     // =======================================================================
     // STAGE 1: LIVE ARCHWAY COMMERCE (PREBUILT MULTI-ARCH GHCR + PG 18)
     // =======================================================================
-    log(`[Stage 1] Booting live Archway Commerce ${commerceRefLabel} (--prebuilt, anonymous GHCR)...`);
-    fs.rmSync(path.join(commerceDir, ".env"), { force: true });
+    throwIfAborted(signal);
+    log(
+      `[Stage 1] Booting live Archway Commerce ${commerceRefLabel} (--prebuilt image ${commerceImageTag}, anonymous GHCR)...`,
+    );
+    // Preserve any existing .env in caller-supplied --commerce-dir; only clear .env in our own fresh clone.
+    if (!config.commerceDir) {
+      fs.rmSync(path.join(commerceDir, ".env"), { force: true });
+    }
     commerceComposeEnv = {
       ...process.env,
       DOCKER_CONFIG: dockerAnonDir,
       COMPOSE_PROJECT_NAME: projectCommerce,
       COMMERCE_PORT: String(commercePort),
       ADMIN_PORT: String(commerceAdminPort),
+      ARCHWAY_IMAGE_TAG: commerceImageTag,
+      COMMERCE_IMAGE_TAG: commerceImageTag,
       ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
     };
     commerceStarted = true;
-    const qsRes = runSync("./scripts/quickstart.sh", ["--prebuilt"], {
+    const qsRes = await runAsync("./scripts/quickstart.sh", ["--prebuilt"], {
       cwd: commerceDir,
       env: commerceComposeEnv,
       timeout: 300_000,
-    });
+    }, signal);
     redactor.registerDotenvFile(path.join(commerceDir, ".env"));
 
     const ownerMatch = /Demo owner key:\s*(cmk_\S+)/.exec(qsRes.stdout);
@@ -879,6 +1077,12 @@ export async function runLiveGrowthOsProof(rawConfig = {}) {
     const discRes = await httpJson(`${commerceApiUrl}/`, { headers: { accept: "application/json" } });
     assert.equal(discRes.status, 200);
     assert.equal(discRes.json?.apiVersion, API_VERSION);
+    const runningCommerceVersion = discRes.json?.version ?? discRes.headers.get("x-archway-version");
+    assert.equal(
+      runningCommerceVersion,
+      commerceImageTag,
+      `Running Commerce image version (${runningCommerceVersion}) did not match pinned tag (${commerceImageTag})`,
+    );
 
     const meRes = await httpJson(`${commerceApiUrl}/admin/v1/me`, {
       headers: { authorization: `Bearer ${ownerKey}`, accept: "application/json" },
@@ -1200,10 +1404,11 @@ volumes:
       ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
     };
     connectionsPgStarted = true;
-    const connPgUp = runSync(
+    const connPgUp = await runAsync(
       "docker",
       ["compose", "-p", projectConnections, "-f", connectionsComposeFile, "up", "-d", "--wait"],
       { env: connectionsComposeEnv, timeout: 120_000 },
+      signal,
     );
     if (connPgUp.status !== 0) {
       throw new Error(`Connections PG18 failed to start: ${connPgUp.stderr}`);
@@ -1213,7 +1418,7 @@ volumes:
     const connRuntimeDbUrl = `postgresql://connections_runtime:${connRuntimePass}@127.0.0.1:${connectionsPgPort}/connections`;
     const connWorkerDbUrl = `postgresql://connections_worker:${connWorkerPass}@127.0.0.1:${connectionsPgPort}/connections`;
 
-    const connInit = runSync(process.execPath, ["scripts/quickstart-db-init.mjs"], {
+    const connInit = await runAsync(process.execPath, ["scripts/quickstart-db-init.mjs"], {
       cwd: connectionsDir,
       env: {
         ...process.env,
@@ -1223,7 +1428,7 @@ volumes:
         CONNECTIONS_WORKER_PASSWORD: connWorkerPass,
       },
       timeout: 120_000,
-    });
+    }, signal);
     if (connInit.status !== 0) {
       throw new Error(`Connections db-init failed: ${redactor.redactText(connInit.stderr + connInit.stdout)}`);
     }
@@ -1272,7 +1477,7 @@ volumes:
       },
     );
     managedProcs.push(connApiProc);
-    const connHealth = await waitHealthy(`${connApiBaseUrl}/healthz`, "Connections API", 25_000);
+    const connHealth = await waitHealthy(`${connApiBaseUrl}/healthz`, "Connections API", 25_000, signal);
 
     const connAdminHeaders = {
       authorization: `Bearer ${connAdminKey}`,
@@ -1363,6 +1568,7 @@ volumes:
       `http://127.0.0.1:${connectionsWorkerMetricsPort}/healthz`,
       "Connections Worker",
       25_000,
+      signal,
     );
 
     const orderEventId = `order_completed_1001_${randomBytes(4).toString("hex")}`;
@@ -1627,20 +1833,20 @@ volumes:
       ...(dockerHost ? { DOCKER_HOST: dockerHost } : {}),
     };
     actionLedgerPgStarted = true;
-    const alDbInit = runSync(
+    const alPgUp = await runAsync(
       "docker",
-      [
-        "compose",
-        "-p",
-        projectActionLedger,
-        "-f",
-        "docker-compose.yml",
-        "up",
-        "--exit-code-from",
-        "db-init",
-        "db-init",
-      ],
+      ["compose", "-p", projectActionLedger, "-f", "docker-compose.yml", "up", "-d", "--wait", "postgres"],
       { cwd: actionLedgerDir, env: actionLedgerComposeEnv, timeout: 120_000 },
+      signal,
+    );
+    if (alPgUp.status !== 0) {
+      throw new Error(`Action Ledger PG18 failed to start: ${redactor.redactText(alPgUp.stderr + alPgUp.stdout)}`);
+    }
+    const alDbInit = await runAsync(
+      "docker",
+      ["compose", "-p", projectActionLedger, "-f", "docker-compose.yml", "run", "--rm", "--no-deps", "db-init"],
+      { cwd: actionLedgerDir, env: actionLedgerComposeEnv, timeout: 120_000 },
+      signal,
     );
     if (alDbInit.status !== 0) {
       throw new Error(`Action Ledger db-init failed: ${redactor.redactText(alDbInit.stderr + alDbInit.stdout)}`);
@@ -1698,7 +1904,7 @@ volumes:
       },
     );
     managedProcs.push(alProc);
-    const alHealth = await waitHealthy(`${alOrigin}/health`, "Action Ledger API", 25_000);
+    const alHealth = await waitHealthy(`${alOrigin}/health`, "Action Ledger API", 25_000, signal);
 
     const alStdout = alProc.getStdout();
     const alKeyMatch = /ACTION_LEDGER_API_KEY=(al_(?:dev|live)_\S+)/.exec(alStdout);
@@ -2252,39 +2458,51 @@ volumes:
 
     const remaining = {};
     for (const proj of [projectCommerce, projectConnections, projectActionLedger]) {
-      const c = runSync("docker", ["ps", "-a", "--filter", `label=com.docker.compose.project=${proj}`, "-q"]).stdout
-        .trim()
-        .split("\n")
-        .filter(Boolean);
-      const v = runSync("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${proj}`, "-q"]).stdout
-        .trim()
-        .split("\n")
-        .filter(Boolean);
-      remaining[proj] = { containers: c, volumes: v };
+      const cRes = runSync("docker", ["ps", "-a", "--filter", `label=com.docker.compose.project=${proj}`, "-q"]);
+      const vRes = runSync("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${proj}`, "-q"]);
+      remaining[proj] = {
+        containersExitCode: cRes.status,
+        volumesExitCode: vRes.status,
+        containers: cRes.status === 0 ? cRes.stdout.trim().split("\n").filter(Boolean) : [],
+        volumes: vRes.status === 0 ? vRes.stdout.trim().split("\n").filter(Boolean) : [],
+      };
     }
+
+    const preCleanupEval = evaluateTeardown({
+      dockerComposeDown: dockerDown,
+      remainingByProject: remaining,
+      workdirRemoved: false,
+      keepWorkdir: true,
+    });
 
     let workdirRemoved = false;
-    if (!config.keepWorkdir) {
-      if (createdTempWorkDir) {
-        fs.rmSync(workRoot, { recursive: true, force: true });
-        workdirRemoved = !fs.existsSync(workRoot);
-      } else {
-        fs.rmSync(dockerAnonDir, { recursive: true, force: true });
-        fs.rmSync(connectionsComposeFile, { force: true });
-        if (!config.commerceDir) fs.rmSync(commerceDir, { recursive: true, force: true });
-        if (!config.connectionsDir) fs.rmSync(connectionsDir, { recursive: true, force: true });
-        if (!config.actionLedgerDir) fs.rmSync(actionLedgerDir, { recursive: true, force: true });
-        workdirRemoved = true;
-      }
+    // Preserve runScratchDir if --keep-workdir is set OR Docker cleanup failed so compose files remain available for retry.
+    if (!config.keepWorkdir && preCleanupEval.dockerClean) {
+      fs.rmSync(runScratchDir, { recursive: true, force: true });
+      workdirRemoved = !fs.existsSync(runScratchDir);
     }
 
+    const teardownEval = evaluateTeardown({
+      dockerComposeDown: dockerDown,
+      remainingByProject: remaining,
+      workdirRemoved,
+      keepWorkdir: config.keepWorkdir,
+    });
+
     result.teardown = {
+      complete: teardownEval.ok,
+      issues: teardownEval.issues,
       processesStopped: procResults,
       dockerComposeDown: dockerDown,
       remainingByProject: remaining,
       workdirRemoved,
-      workdirPreserved: config.keepWorkdir,
+      workdirPreserved: !workdirRemoved,
     };
+    if (!teardownEval.ok) {
+      result.ok = false;
+      const teardownSummary = `Teardown incomplete: ${teardownEval.issues.join("; ")}`;
+      result.error = result.error ? `${result.error}\n${teardownSummary}` : teardownSummary;
+    }
     result.totalElapsedS = Number(((performance.now() - tRunStart) / 1000).toFixed(3));
     result.finishedAtUtc = new Date().toISOString();
   }
@@ -2338,16 +2556,40 @@ async function main() {
     process.exit(2);
   }
 
-  const { sanitized, serialized } = await runLiveGrowthOsProof(config);
-  if (config.json) {
-    process.stdout.write(serialized);
-  } else {
-    console.log(formatHumanSummary(sanitized));
-    if (config.outPath) {
-      console.log(`  Receipt JSON:       ${path.resolve(config.outPath)}`);
+  const abortController = new AbortController();
+  let receivedSignal = null;
+  const onSignal = (sig) => {
+    if (receivedSignal) {
+      console.error(`\nReceived second ${sig}; exiting immediately.`);
+      process.exit(sig === "SIGINT" ? 130 : 143);
     }
+    receivedSignal = sig;
+    if (!config.json) {
+      console.error(`\nReceived ${sig}; cancelling run and awaiting full Docker/temp teardown...`);
+    }
+    abortController.abort(new Error(`Cancelled by ${sig}`));
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
+
+  try {
+    const { sanitized, serialized } = await runLiveGrowthOsProof(config, { signal: abortController.signal });
+    if (config.json) {
+      process.stdout.write(serialized);
+    } else {
+      console.log(formatHumanSummary(sanitized));
+      if (config.outPath) {
+        console.log(`  Receipt JSON:       ${path.resolve(config.outPath)}`);
+      }
+    }
+    if (receivedSignal) {
+      process.exit(receivedSignal === "SIGINT" ? 130 : 143);
+    }
+    process.exit(sanitized.ok ? 0 : 1);
+  } finally {
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
   }
-  process.exit(sanitized.ok ? 0 : 1);
 }
 
 const isDirectExecution =
