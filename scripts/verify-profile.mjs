@@ -237,9 +237,16 @@ const CRM_MIGRATION_RANGE_RE = /\b0001\s*(?:\.\.|through|to|-)\s*00\d+\b/i;
 const CRM_MCP_TOOL_COUNT_RE =
   /\b(\d+)(?:\/\d+)?[\s-]+(?:(?:[a-z]+[\s-]+){0,3}mcp(?:[\s-]+\d{4}-\d{2}-\d{2})?[\s-]+tools?|tools?[\s-]+mcp)\b|\bmcp\b[^\n.;|]{0,36}(?<!\d-)(?<!\.)\b(\d+)(?:\/\d+)?[\s-]+(?:[a-z]+[\s-]+){0,2}tools?\b/gi;
 
+const OTHER_ARCHWAY_REPO_RE =
+  /\barchway-(?!crm\b)[a-z0-9-]+\b|\bArchway (?!CRM\b)(?:Commerce|Flows|Data|KB|Connections|Growth Kit|Action Ledger|UI|Content|Pixel|Reviews|Convert)\b/i;
+
 function isVersionOrProductPrefix(text, index) {
   const before = text.slice(Math.max(0, index - 24), index);
-  return /\.$/.test(before) || /\d-$/.test(before) || /\b(?:postgresql|pg|next\.js|astro|node|mcp)[\s-]+$/i.test(before);
+  return /\.$/.test(before) || /\d-$/.test(before) || /\b(?:postgresql|pg|next\.js|astro|node)[\s-]+$/i.test(before);
+}
+
+function isOtherRepoCell(cell) {
+  return !/archway-crm|Archway CRM/i.test(cell) && OTHER_ARCHWAY_REPO_RE.test(cell);
 }
 
 export function extractCrmSegments(profileMd) {
@@ -292,11 +299,15 @@ export function extractCrmSegments(profileMd) {
     if (!inCrmSection && !mentionsCrm) continue;
     if (!inFence && trimmed.startsWith("|")) {
       const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
-      if (
-        inCrmSection ||
-        (cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\([^)]+\)$/i.test(cells[0]))
-      ) {
-        crmSegments.push(cells.join(" | "));
+      const isCrmKeyRow =
+        cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\([^)]+\)$/i.test(cells[0]);
+      if (inCrmSection && cells.length >= 2 && isOtherRepoCell(cells[0])) {
+        for (const cell of cells) {
+          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+        }
+      } else if (inCrmSection || isCrmKeyRow) {
+        const crmCells = cells.filter((cell) => !isOtherRepoCell(cell));
+        if (crmCells.length > 0) crmSegments.push(crmCells.join(" | "));
       } else {
         for (const cell of cells) {
           if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);

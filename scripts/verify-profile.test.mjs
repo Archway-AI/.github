@@ -92,6 +92,7 @@ test("rejects volatile CRM main table, migration, range, and MCP tool counts inc
     { input: "Governed MCP (104 tools)", expectedError: /numeric CRM MCP tool count/i },
     { input: "MCP server with 104 tools", expectedError: /numeric CRM MCP tool count/i },
     { input: "MCP 2025-06-18 server with 104 tools", expectedError: /numeric CRM MCP tool count/i },
+    { input: "MCP 104 tools", expectedError: /numeric CRM MCP tool count/i },
   ];
 
   for (const { input, expectedError } of volatileCases) {
@@ -117,8 +118,12 @@ test("allows legitimate non-volatile CRM wording, sibling non-CRM cells, and sta
   const cleanSnippet = [
     "| [<img src=\"https://example.com/crm.png\" />](https://github.com/Archway-AI/archway-crm)<br />[**Archway CRM**](https://github.com/Archway-AI/archway-crm) (`v2.6.1`) with PostgreSQL 18 forced RLS ([docs](https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md)), PostgreSQL 18 migration guide, Next.js 16, Astro 5, and MCP `2025-06-18` tools ([release](https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1)). | [<img src=\"https://example.com/conn.png\" />](https://github.com/Archway-AI/archway-connections)<br />[**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced PostgreSQL 18 RLS tables and 50 SQL migrations. |",
     "| [**Archway CRM**](https://github.com/Archway-AI/archway-crm) descriptive cell | [**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced PostgreSQL 18 RLS tables and 50 SQL migrations. |",
+    "| [**Archway CRM**](https://github.com/Archway-AI/archway-crm) | [**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced RLS tables. |",
     "| [`archway-commerce`](https://github.com/Archway-AI/archway-commerce) | 231 forced RLS tables and 30 migrations. |",
     "Archway Connections includes migrations 0001..0050.",
+    "#### Archway CRM",
+    "| [**Archway CRM**](https://github.com/Archway-AI/archway-crm) | [**Archway Connections**](https://github.com/Archway-AI/archway-connections) with 82 forced RLS tables. |",
+    "| [`archway-connections`](https://github.com/Archway-AI/archway-connections) | 82 forced PostgreSQL 18 RLS tables and 50 SQL migrations. |",
   ].join("\n");
 
   const errors = verifyCrmDrift(cleanSnippet, crmRepo);
