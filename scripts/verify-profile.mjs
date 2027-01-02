@@ -240,13 +240,44 @@ const CRM_MCP_TOOL_COUNT_RE =
 const OTHER_ARCHWAY_REPO_RE =
   /\barchway-(?!crm\b)[a-z0-9-]+\b|\bArchway (?!CRM\b)(?:Commerce|Flows|Data|KB|Connections|Growth Kit|Action Ledger|UI|Content|Pixel|Reviews|Convert)\b/i;
 
+function normalizeCrmMarkdown(text) {
+  let out = text
+    .replace(/(?<!!)\[([^\]]+)\]\([^)\n]+\)/g, "$1")
+    .replace(/(?<!!)\[([^\]]+)\]\[[^\]\n]*\]/g, "$1")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<img\b[^>]*>/gi, " ")
+    .replace(/<\/?(?:a|b|strong|i|em|code|span|s|del|ins|mark|u|small|sub|sup)\b[^>]*>/gi, "");
+
+  let prev;
+  do {
+    prev = out;
+    out = out
+      .replace(/`/g, "")
+      .replace(/~+/g, "")
+      .replace(/\*/g, "")
+      .replace(/(?<![A-Za-z0-9])_+(?=[^\s_])/g, "")
+      .replace(/(?<=[^\s_])_+(?![A-Za-z0-9])/g, "");
+  } while (out !== prev);
+
+  return out;
+}
+
+function mentionsArchwayCrm(text) {
+  return /archway-crm|Archway CRM/i.test(text) || /archway-crm|Archway CRM/i.test(normalizeCrmMarkdown(text));
+}
+
 function isVersionOrProductPrefix(text, index) {
   const before = text.slice(Math.max(0, index - 24), index);
   return /\.$/.test(before) || /\d-$/.test(before) || /\b(?:postgresql|pg|next\.js|astro|node)[\s-]+$/i.test(before);
 }
 
 function isOtherRepoCell(cell) {
-  return !/archway-crm|Archway CRM/i.test(cell) && OTHER_ARCHWAY_REPO_RE.test(cell);
+  const normalized = normalizeCrmMarkdown(cell);
+  return (
+    !/archway-crm|Archway CRM/i.test(cell) &&
+    !/archway-crm|Archway CRM/i.test(normalized) &&
+    (OTHER_ARCHWAY_REPO_RE.test(cell) || OTHER_ARCHWAY_REPO_RE.test(normalized))
+  );
 }
 
 export function extractCrmSegments(profileMd) {
@@ -277,7 +308,7 @@ export function extractCrmSegments(profileMd) {
       const headingMatch = /^(#{1,6})\s+/.exec(trimmed);
       if (headingMatch) {
         const level = headingMatch[1].length;
-        if (/archway-crm|Archway CRM/i.test(trimmed)) {
+        if (mentionsArchwayCrm(trimmed)) {
           crmSectionLevel = crmSectionLevel === null ? level : Math.min(crmSectionLevel, level);
           crmSegments.push(line);
         } else if (crmSectionLevel !== null) {
@@ -295,22 +326,22 @@ export function extractCrmSegments(profileMd) {
       }
     }
     const inCrmSection = crmSectionLevel !== null;
-    const mentionsCrm = /archway-crm|Archway CRM/i.test(line);
+    const mentionsCrm = mentionsArchwayCrm(line);
     if (!inCrmSection && !mentionsCrm) continue;
     if (!inFence && trimmed.startsWith("|")) {
       const cells = line.split("|").map((c) => c.trim()).filter(Boolean);
       const isCrmKeyRow =
-        cells.length >= 2 && /^\[`?(?:\*\*)?(?:archway-crm|Archway CRM)(?:\*\*)?`?\]\([^)]+\)$/i.test(cells[0]);
+        cells.length >= 2 && /^(?:archway-crm|Archway CRM)$/i.test(normalizeCrmMarkdown(cells[0]).trim());
       if (inCrmSection && cells.length >= 2 && isOtherRepoCell(cells[0])) {
         for (const cell of cells) {
-          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+          if (mentionsArchwayCrm(cell)) crmSegments.push(cell);
         }
       } else if (inCrmSection || isCrmKeyRow) {
         const crmCells = cells.filter((cell) => !isOtherRepoCell(cell));
         if (crmCells.length > 0) crmSegments.push(crmCells.join(" | "));
       } else {
         for (const cell of cells) {
-          if (/archway-crm|Archway CRM/i.test(cell)) crmSegments.push(cell);
+          if (mentionsArchwayCrm(cell)) crmSegments.push(cell);
         }
       }
     } else {
@@ -337,7 +368,7 @@ export function verifyCrmDrift(profileMd, crmRepo, errors = []) {
   }
 
   for (const segment of extractCrmSegments(profileMd)) {
-    const normalized = segment.replace(/`/g, "");
+    const normalized = normalizeCrmMarkdown(segment);
     const rangeMatch = CRM_MIGRATION_RANGE_RE.exec(normalized);
     if (rangeMatch) {
       fail(
