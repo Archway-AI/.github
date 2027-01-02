@@ -132,6 +132,22 @@ test("rejects Astra 6.3 Round-9 Markdown-formatted CRM drift strings and inline 
       input: "[**103**](https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md) forced-RLS tenant tables",
       expectedError: /numeric CRM table count/i,
     },
+    {
+      input: "[**103**](https://example.com/schema_(current)) forced-RLS tenant tables",
+      expectedError: /numeric CRM table count/i,
+    },
+    {
+      input: '[**38**](https://example.com/db_(v2_(main)) "migrations (current)") SQL migrations',
+      expectedError: /numeric CRM migration count/i,
+    },
+    {
+      input: "[**104**](<https://example.com/mcp_(2025)>) MCP tools",
+      expectedError: /numeric CRM MCP tool count/i,
+    },
+    {
+      input: "[**103**][] forced-RLS tenant tables",
+      expectedError: /numeric CRM table count/i,
+    },
     { input: "__38__ SQL migrations", expectedError: /numeric CRM migration count/i },
     { input: "*38* migrations", expectedError: /numeric CRM migration count/i },
     { input: "**`38`** SQL migrations", expectedError: /numeric CRM migration count/i },
@@ -167,6 +183,34 @@ test("rejects Astra 6.3 Round-9 Markdown-formatted CRM drift strings and inline 
   assert.ok(keyRowErrors.some((err) => /numeric CRM table count/i.test(err)));
   assert.ok(keyRowErrors.some((err) => /numeric CRM migration count/i.test(err)));
   assert.ok(keyRowErrors.some((err) => /numeric CRM MCP tool count/i.test(err)));
+
+  const shortcutRefProfile = `${injectIntoCrmRow(liveProfileMd, "[**103**] forced-RLS tenant tables, [**38**] SQL migrations, and [**104**] MCP tools")}\n\n[**103**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md\n[**38**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md\n[**104**]: https://github.com/Archway-AI/archway-crm/blob/main/docs/COMPATIBILITY.md\n`;
+  const shortcutRefErrors = verifyProfileAgainstCatalog(shortcutRefProfile, liveDemoMd, liveCatalog, repoByName);
+  assert.ok(
+    shortcutRefErrors.some((err) => /numeric CRM table count/i.test(err)),
+    `expected shortcut ref table count failure, got: ${JSON.stringify(shortcutRefErrors)}`,
+  );
+  assert.ok(
+    shortcutRefErrors.some((err) => /numeric CRM migration count/i.test(err)),
+    `expected shortcut ref migration count failure, got: ${JSON.stringify(shortcutRefErrors)}`,
+  );
+  assert.ok(
+    shortcutRefErrors.some((err) => /numeric CRM MCP tool count/i.test(err)),
+    `expected shortcut ref MCP tool count failure, got: ${JSON.stringify(shortcutRefErrors)}`,
+  );
+
+  const shortcutKeyRow = [
+    "https://github.com/Archway-AI/archway-crm/releases/tag/v2.6.1",
+    "https://github.com/Archway-AI/archway-crm/blob/main/docs/database.md",
+    "| [archway-crm] | [**103**](https://example.com/schema_(current)) forced-RLS tenant tables |",
+    "",
+    "[archway-crm]: https://github.com/Archway-AI/archway-crm",
+  ].join("\n");
+  const shortcutKeyRowErrors = verifyCrmDrift(shortcutKeyRow, crmRepo);
+  assert.ok(
+    shortcutKeyRowErrors.some((err) => /numeric CRM table count/i.test(err)),
+    `expected shortcut key row failure, got: ${JSON.stringify(shortcutKeyRowErrors)}`,
+  );
 });
 
 test("allows legitimate non-volatile CRM wording, sibling non-CRM cells, and static non-CRM engine counts", () => {
